@@ -1,0 +1,63 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<ConfigDumpInfo xmlns="http://v8.1c.ru/8.3/xcf/dumpinfo" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" format="Hierarchical" version="2.21">
+	<ConfigVersions>
+		<Metadata name="AccumulationRegister.ОстаткиТоваров" id="367fbfc3-d527-54ff-a6fc-f25ea1e1a483" configVersion="0224bee5f727d145ac9b4a8d2c556ed900000000">
+			<Metadata name="AccumulationRegister.ОстаткиТоваров.Dimension.Товар" id="58c8476a-96b1-52c9-aa7b-44d846723f9e"/>
+			<Metadata name="AccumulationRegister.ОстаткиТоваров.Dimension.Ячейка" id="a11edb98-a4d3-5fd4-b1ee-7f53b90f7b5e"/>
+			<Metadata name="AccumulationRegister.ОстаткиТоваров.Resource.Количество" id="b286ee8a-8061-55c2-bb01-0c2093134f8f"/>
+		</Metadata>
+		<Metadata name="Catalog.Товары" id="04a4c9a6-ec26-57ec-8cde-902c498ab1d8" configVersion="07f42f6a7b1ff240b6e7f442b6c6872500000000">
+			<Metadata name="Catalog.Товары.Attribute.Артикул" id="0b68b46d-d641-56e2-961b-342e947fd48c"/>
+			<Metadata name="Catalog.Товары.Attribute.ЕдиницаУчета" id="65f9d241-9ca2-576a-a146-d3d3d9d1eb5f"/>
+			<Metadata name="Catalog.Товары.Attribute.Штрихкод" id="a7140528-e4d0-552c-a934-9c699f1204f0"/>
+			<Metadata name="Catalog.Товары.Attribute.Категория" id="ffbf0c51-f5a6-5fe5-b49c-255e86b65c25"/>
+		</Metadata>
+		<Metadata name="Catalog.Ячейки" id="40bebfcf-b913-5ebd-8139-8cd8823dc0cc" configVersion="e9c659d7e578444c95864e15e37a60d100000000">
+			<Metadata name="Catalog.Ячейки.Attribute.Стеллаж" id="37fb4d17-6dce-5f61-8c93-e641308a5970"/>
+			<Metadata name="Catalog.Ячейки.Attribute.Вместимость" id="3d828ba6-a4bf-59c9-9b32-563c90f3c8c4"/>
+			<Metadata name="Catalog.Ячейки.Attribute.Уровень" id="59c3caad-a6f7-5605-b660-b61efb0dbfc7"/>
+			<Metadata name="Catalog.Ячейки.Attribute.Зона" id="5cc0a3be-a0fe-5b24-b5a8-cbd914f0cd59"/>
+			<Metadata name="Catalog.Ячейки.Attribute.Проход" id="c4c96ffd-2953-55b5-a62d-35540207e99f"/>
+		</Metadata>
+		<Metadata name="CommonModule.ДанныеДемо" id="034c6c73-53ad-5371-8e50-e2b88af9b97d" configVersion="69f080f919420e40a8f93143eb3b01ad00000000"/>
+		<Metadata name="CommonModule.ДанныеДемо.Module" id="034c6c73-53ad-5371-8e50-e2b88af9b97d.0" configVersion="74490b326bb43c4bb460d25dae8a241300000000"/>
+		<Metadata name="CommonModule.СкладскойУчет" id="336c6f8c-3ef0-59a4-a644-db58c257b350" configVersion="ac1ee4a5db7db849b22cff7bb27f5fc200000000"/>
+		<Metadata name="CommonModule.СкладскойУчет.Module" id="336c6f8c-3ef0-59a4-a644-db58c257b350.0" configVersion="641f4e0ea1a5b848a8b525e105473ceb00000000"/>
+		<Metadata name="Configuration.SmartWarehouse" id="927590f0-f486-4e77-a547-5cc00e6c6148" configVersion="10d90f9404671143a1a8253c8358615900000000"/>
+		<Metadata name="Configuration.SmartWarehouse.ManagedApplicationModule" id="cb358f45-0508-49bb-a353-3d839c86445d.6" configVersion="67823968adbe654eb134ab15bfc1f32900000000"/>
+		<Metadata name="Document.НачальныеОстатки" id="97175d2c-601d-5985-b6d1-2dfc8ddbd922" configVersion="a020c40f436fea47a3f5daa5535cf76000000000">
+			<Metadata name="Document.НачальныеОстатки.TabularSection.Строки.Attribute.Ячейка" id="954769a4-7b92-5676-915f-770aace4d064"/>
+			<Metadata name="Document.НачальныеОстатки.TabularSection.Строки.Attribute.Товар" id="9aa91fda-0750-5ffa-bbd5-1428f9764861"/>
+			<Metadata name="Document.НачальныеОстатки.TabularSection.Строки" id="b053d36d-c749-5ea0-93a0-7f3f9ac8ffee"/>
+			<Metadata name="Document.НачальныеОстатки.TabularSection.Строки.Attribute.Количество" id="dcd1ff1a-02da-5d6e-824f-2e117b667402"/>
+		</Metadata>
+		<Metadata name="Document.НачальныеОстатки.ObjectModule" id="97175d2c-601d-5985-b6d1-2dfc8ddbd922.0" configVersion="f6fd2660880caa4fbf40e06140be394500000000"/>
+		<Metadata name="Document.СкладскоеЗадание" id="5d88cca2-c240-5968-9e7b-3adab7ad1855" configVersion="6c1485f9843997448d90365f0b68ddf800000000">
+			<Metadata name="Document.СкладскоеЗадание.Attribute.ФактическоеКоличество" id="2946c9a8-af0d-581b-b8cb-2a1ca90cdfe9"/>
+			<Metadata name="Document.СкладскоеЗадание.Attribute.Товар" id="3d046126-d5b5-5eff-bd64-6fe8d93b3223"/>
+			<Metadata name="Document.СкладскоеЗадание.Attribute.ПодтвержденоВ" id="4ef0c942-82cd-569a-816d-d9ac6d17235d"/>
+			<Metadata name="Document.СкладскоеЗадание.Attribute.ПлановоеКоличество" id="4f481087-9d64-57cc-a37b-37650940e6fa"/>
+			<Metadata name="Document.СкладскоеЗадание.Attribute.ЯчейкаНазначения" id="6da0c415-52a8-5019-a253-302c4ddcb332"/>
+			<Metadata name="Document.СкладскоеЗадание.Attribute.ЯчейкаОтправления" id="a6b2c31b-9c5d-5ea5-bd5b-c4a83f24e28e"/>
+			<Metadata name="Document.СкладскоеЗадание.Attribute.ВидОперации" id="cd458b24-4ef6-5c93-8ec6-8a0818597857"/>
+		</Metadata>
+		<Metadata name="Document.СкладскоеЗадание.ObjectModule" id="5d88cca2-c240-5968-9e7b-3adab7ad1855.0" configVersion="e234d044ea37004695a3c9813cd3200700000000"/>
+		<Metadata name="Enum.ВидыОпераций" id="047a8ac6-1dcb-5506-8f06-13954378a018" configVersion="62d10b42cfa3fb42830aeacb89fb806d00000000">
+			<Metadata name="Enum.ВидыОпераций.EnumValue.Перемещение" id="06c318fe-ae36-5d7e-a0b2-f240d6de3221"/>
+			<Metadata name="Enum.ВидыОпераций.EnumValue.Размещение" id="34ccb998-63be-5177-a32a-eb27556a22fb"/>
+			<Metadata name="Enum.ВидыОпераций.EnumValue.Отбор" id="c0e5f696-5a59-5f34-b30a-fcea79c1c4d3"/>
+		</Metadata>
+		<Metadata name="HTTPService.СкладAPI" id="5acc3722-2fd9-58b1-ad8b-eacdf7cf6e70" configVersion="f4d19bfc23a02547b9d2de024d5bf98400000000">
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.ТоварПоКоду" id="043ecc43-661c-5464-a4cd-71c525a430f9"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.ТоварПоКоду.Method.GET" id="0a9d1fbb-0e6b-51cd-a1b9-3ec38c276c60"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Задания" id="1a373b5c-8baf-5eb9-ab98-f5943728f8f5"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.ОстаткиВЯчейке" id="27b910a8-9547-5719-9e13-d1c1eddbf712"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Задания.Method.GET" id="49c486de-1ce7-57c7-936e-0231176afe33"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Подтверждение" id="7be21e8b-b631-58d1-8851-1d79fad58801"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.ОстаткиВЯчейке.Method.GET" id="9f3d2063-e8cc-552f-878b-7596df0fa666"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Подтверждение.Method.POST" id="b4154ec8-b03a-5159-93e9-c18ade03d0d8"/>
+		</Metadata>
+		<Metadata name="HTTPService.СкладAPI.Module" id="5acc3722-2fd9-58b1-ad8b-eacdf7cf6e70.0" configVersion="8bdf72d8cd928349b6bb4906558cca9100000000"/>
+		<Metadata name="Language.Русский" id="0d6508d3-f39c-50f0-8206-9e2092c2b856" configVersion="c297a0ddd22c154d94d6155716f168fe00000000"/>
+	</ConfigVersions>
+</ConfigDumpInfo>
