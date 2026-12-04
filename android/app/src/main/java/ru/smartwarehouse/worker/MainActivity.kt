@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,11 +54,22 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
     var tasks by remember { mutableStateOf(initialTasks) }
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<String?>(null) }
+    var showVoiceScreen by rememberSaveable { mutableStateOf(false) }
+    val taskScroll = rememberScrollState()
 
     val selectedTask = tasks.firstOrNull { it.id == selectedTaskId }
 
-    BackHandler(enabled = selectedTask != null) {
-        selectedTaskId = null
+    BackHandler(enabled = showVoiceScreen || selectedTask != null) {
+        if (showVoiceScreen) {
+            showVoiceScreen = false
+        } else {
+            selectedTaskId = null
+        }
+    }
+
+    if (showVoiceScreen) {
+        VoiceScreen(getCellStock = ::getCellStock, onBack = { showVoiceScreen = false })
+        return
     }
 
     Column(
@@ -65,7 +77,7 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
             .fillMaxSize()
             .safeDrawingPadding()
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(taskScroll)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -73,6 +85,12 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
 
         if (selectedTask == null) {
             Text("Открытые задания", style = MaterialTheme.typography.headlineSmall)
+            Button(
+                onClick = { showVoiceScreen = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Голосовой запрос")
+            }
             confirmation?.let { Text(it) }
 
             val openTasks = tasks.filter { it.status == "open" }
