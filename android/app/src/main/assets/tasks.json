@@ -1,0 +1,35 @@
+[
+  {
+    "id": "T-001",
+    "type": "putaway",
+    "status": "open",
+    "itemId": "P0001",
+    "itemName": "Вода питьевая",
+    "quantity": 10,
+    "unit": "шт.",
+    "fromCell": null,
+    "toCell": "A-1-1"
+  },
+  {
+    "id": "T-002",
+    "type": "move",
+    "status": "open",
+    "itemId": "P0001",
+    "itemName": "Вода питьевая",
+    "quantity": 4,
+    "unit": "шт.",
+    "fromCell": "A-1-1",
+    "toCell": "A-1-2"
+  },
+  {
+    "id": "T-003",
+    "type": "pick",
+    "status": "open",
+    "itemId": "P0001",
+    "itemName": "Вода питьевая",
+    "quantity": 3,
+    "unit": "шт.",
+    "fromCell": "A-1-2",
+    "toCell": null
+  }
+]
