@@ -1,16 +1,12 @@
 package ru.smartwarehouse.worker
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,7 +19,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +37,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import java.io.IOException
-import java.util.Locale
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import ru.smartwarehouse.worker.ui.theme.WarehouseBody
@@ -57,8 +51,6 @@ private const val examplePhrase = "Остатки в ячейке А один о
 private const val noSpeechResult = "Фраза не получена. Попробуйте ещё раз или введите адрес."
 private const val microphonePermissionRequired =
     "Для голосового запроса разрешите доступ к микрофону в настройках приложения."
-private const val voicePreferenceKey = "voice_name"
-private val russianSpeechLocale = Locale.forLanguageTag("ru-RU")
 
 private enum class RecognitionState(val status: String?) {
     Idle(null),
@@ -73,114 +65,44 @@ internal fun VoiceScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
-    val voicePreferences = remember(context) {
-        context.getSharedPreferences("warehouse_voice", Context.MODE_PRIVATE)
-    }
+    val speech = rememberWarehouseSpeech()
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     val fetchCellStock by rememberUpdatedState(getCellStock)
     var phrase by rememberSaveable { mutableStateOf("") }
     var result by rememberSaveable { mutableStateOf("") }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var recognitionState by remember { mutableStateOf(RecognitionState.Idle) }
-    var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
-    var speechReady by remember { mutableStateOf(false) }
-    var speechNotice by remember { mutableStateOf<String?>(null) }
-    var pendingSpeech by remember { mutableStateOf<String?>(null) }
-    var russianVoices by remember { mutableStateOf(emptyList<Voice>()) }
-    var selectedVoiceName by remember { mutableStateOf<String?>(null) }
     var voiceMenuOpen by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
 
-    DisposableEffect(context) {
-        val mainHandler = Handler(Looper.getMainLooper())
-        var disposed = false
-        val engine = TextToSpeech(context) { status ->
-            mainHandler.post {
-                if (disposed) return@post
-
-                val tts = speechEngine
-                speechReady = status == TextToSpeech.SUCCESS && tts != null &&
-                    tts.setLanguage(russianSpeechLocale) >= TextToSpeech.LANG_AVAILABLE
-                if (!speechReady || tts == null) {
-                    speechNotice = "Русское озвучивание недоступно на этом устройстве."
-                    return@post
-                }
-
-                russianVoices = tts.voices.orEmpty()
-                    .filter { it.locale.language == russianSpeechLocale.language }
-                    .sortedBy { it.name }
-                val savedName = voicePreferences.getString(voicePreferenceKey, null)
-                val savedVoice = russianVoices.firstOrNull { it.name == savedName }
-                if (savedVoice != null && tts.setVoice(savedVoice) == TextToSpeech.SUCCESS) {
-                    selectedVoiceName = savedVoice.name
-                }
-            }
-        }
-        speechEngine = engine
-
-        onDispose {
-            disposed = true
-            engine.shutdown()
-        }
-    }
-
-    LaunchedEffect(speechReady, pendingSpeech) {
-        val text = pendingSpeech
-        if (speechReady && text != null) {
-            pendingSpeech = null
-            val status = speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cell-stock")
-            speechNotice = if (status == TextToSpeech.SUCCESS) null else "Не удалось озвучить ответ."
-        }
-    }
-
     fun chooseVoice(voice: Voice?) {
-        val tts = speechEngine ?: return
-        val applied = if (voice == null) {
-            tts.setLanguage(russianSpeechLocale) >= TextToSpeech.LANG_AVAILABLE
-        } else {
-            tts.setVoice(voice) == TextToSpeech.SUCCESS
+        if (speech.chooseVoice(voice)) {
+            speech.speak("Проверка озвучки. Ячейка А один один.")
         }
-        if (!applied) {
-            speechNotice = "Не удалось выбрать этот голос."
-            return
-        }
-
-        selectedVoiceName = voice?.name
-        voicePreferences.edit().putString(voicePreferenceKey, selectedVoiceName).apply()
-        pendingSpeech = "Проверка озвучки. Ячейка А один один."
     }
 
     fun answer(message: String) {
         result = message
-        pendingSpeech = message
+        speech.speak(message)
     }
 
     fun showStock(address: String, stock: CellStock?) {
-        val spokenAddress = address.replace('-', ' ').replace('A', 'А').replace('B', 'Б')
-        val message = when {
-            stock == null -> "Ячейка не найдена. Проверьте адрес."
-            stock.items.isEmpty() -> "Ячейка пуста."
-            else -> null
-        }
-        if (message != null) {
+        if (stock == null) {
+            val message = "Ячейка не найдена. Проверьте адрес."
             result = "$address\n$message"
-            pendingSpeech = "$spokenAddress. $message"
-        } else if (stock != null) {
+            speech.speak("${spokenCellAddress(address)}. $message")
+            return
+        }
+
+        result = if (stock.items.isEmpty()) {
+            "$address\nЯчейка пуста."
+        } else {
             val items = stock.items.joinToString("\n") { item ->
                 "${item.itemName}, ${item.quantity} ${item.unit}"
             }
-            val spokenItems = stock.items.joinToString(". ") { item ->
-                val unit = when (item.unit) {
-                    "шт." -> "штук"
-                    "упак." -> "упаковок"
-                    "бут." -> "бутылок"
-                    else -> item.unit
-                }
-                "${item.itemName}. Количество $unit — ${item.quantity}"
-            }
-            result = "${stock.address}\n$items"
-            pendingSpeech = "Ячейка $spokenAddress. $spokenItems"
+            "${stock.address}\n$items"
         }
+        speech.speak(stock.spokenSummary(address))
     }
 
     fun checkQuery(query: CellQuery) {
@@ -197,8 +119,7 @@ internal fun VoiceScreen(
             )
         }
 
-        pendingSpeech = null
-        speechEngine?.stop()
+        speech.stop()
         result = ""
         isLoading = true
         scope.launch {
@@ -286,8 +207,7 @@ internal fun VoiceScreen(
         if (isLoading) return
 
         val recognizer = speechRecognizer ?: return
-        pendingSpeech = null
-        speechEngine?.stop()
+        speech.stop()
         result = ""
         recognitionState = RecognitionState.Listening
 
@@ -324,11 +244,11 @@ internal fun VoiceScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Box {
-                val selectedIndex = russianVoices.indexOfFirst { it.name == selectedVoiceName }
+                val selectedIndex = speech.voices.indexOfFirst { it.name == speech.selectedVoiceName }
                 WarehouseSecondaryButton(
                     text = if (selectedIndex < 0) "Голос: по умолчанию" else "Голос ${selectedIndex + 1}",
                     onClick = { voiceMenuOpen = true },
-                    enabled = speechReady && russianVoices.isNotEmpty() && !isLoading &&
+                    enabled = speech.isReady && speech.voices.isNotEmpty() && !isLoading &&
                         recognitionState == RecognitionState.Idle,
                 )
                 DropdownMenu(expanded = voiceMenuOpen, onDismissRequest = { voiceMenuOpen = false }) {
@@ -339,7 +259,7 @@ internal fun VoiceScreen(
                             chooseVoice(null)
                         },
                     )
-                    russianVoices.forEachIndexed { index, voice ->
+                    speech.voices.forEachIndexed { index, voice ->
                         val label = if (voice.isNetworkConnectionRequired) {
                             "Голос ${index + 1} · нужен интернет"
                         } else {
@@ -397,6 +317,6 @@ internal fun VoiceScreen(
                 Text(result, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
-        speechNotice?.let { WarehouseNotice(it) }
+        speech.notice?.let { WarehouseNotice(it) }
     }
 }

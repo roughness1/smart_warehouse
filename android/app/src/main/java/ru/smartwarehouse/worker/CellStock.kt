@@ -9,6 +9,29 @@ internal data class StockItem(
 
 internal data class CellStock(val address: String, val items: List<StockItem>)
 
+internal fun spokenCellAddress(address: String): String =
+    address.replace('-', ' ').replace('A', 'А').replace('B', 'Б')
+
+internal fun spokenStockQuantity(quantity: Long, unit: String?): String {
+    val spokenUnit = when (unit) {
+        "шт." -> "штук"
+        "упак." -> "упаковок"
+        "бут." -> "бутылок"
+        else -> unit
+    }
+    return if (spokenUnit.isNullOrBlank()) "Количество — $quantity" else "Количество $spokenUnit — $quantity"
+}
+
+internal fun CellStock.spokenSummary(address: String = this.address): String {
+    val spokenAddress = spokenCellAddress(address)
+    if (items.isEmpty()) return "$spokenAddress. Ячейка пуста."
+
+    val spokenItems = items.joinToString(". ") { item ->
+        "${item.itemName}. ${spokenStockQuantity(item.quantity.toLong(), item.unit)}"
+    }
+    return "Ячейка $spokenAddress. $spokenItems"
+}
+
 private val demoCellStock = mapOf(
     "A-1-1" to listOf(StockItem("P0001", "Вода питьевая", 6, "шт.")),
     "A-1-2" to emptyList(),
