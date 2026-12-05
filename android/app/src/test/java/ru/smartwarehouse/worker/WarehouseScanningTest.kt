@@ -66,17 +66,29 @@ class WarehouseScanningTest {
         val unavailable = available.copy(stock = null, tasks = null)
 
         assertEquals(
-            "Вода питьевая. Всего на складе. Количество бутылок — 6. Заданий по этому товару нет.",
+            "Вода питьевая. Всего на складе — 6 бутылок. Заданий по этому товару нет.",
             available.spokenSummary(demoMode = false),
         )
         assertEquals(
-            "Вода питьевая. Тестовый остаток. Количество — 0. Заданий по этому товару нет.",
+            "Вода питьевая. Тестовый остаток — 0. Заданий по этому товару нет.",
             empty.spokenSummary(demoMode = true),
         )
         assertEquals(
             "Вода питьевая. Остаток недоступен. Не удалось проверить задания.",
             unavailable.spokenSummary(demoMode = false),
         )
+    }
+
+    @Test
+    fun usesRussianUnitFormsAfterTheNumber() {
+        val product = WarehouseItem("P0001", "Вода питьевая")
+        for ((quantity, amount) in listOf(1L to "1 штука", 22L to "22 штуки", 14L to "14 штук")) {
+            val result = ProductLookupResult("2000000000015", product, ProductStock(quantity, "шт."), emptyList())
+            assertEquals(
+                "Вода питьевая. Всего на складе — $amount. Заданий по этому товару нет.",
+                result.spokenSummary(demoMode = false),
+            )
+        }
     }
 
     @Test

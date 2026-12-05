@@ -59,7 +59,7 @@ internal fun ProductLookupResult.spokenSummary(demoMode: Boolean): String {
         "Остаток недоступен."
     } else {
         val unit = stock.unit ?: tasks?.firstOrNull()?.unit
-        "$stockLabel. ${spokenStockQuantity(stock.quantity, unit)}."
+        "$stockLabel — ${spokenProductAmount(stock.quantity, unit)}."
     }
     val taskSummary = when {
         tasks == null -> "Не удалось проверить задания."
@@ -67,6 +67,23 @@ internal fun ProductLookupResult.spokenSummary(demoMode: Boolean): String {
         else -> "Количество заданий — ${tasks.size}."
     }
     return "${item.itemName}. $stockSummary $taskSummary"
+}
+
+private fun spokenProductAmount(quantity: Long, unit: String?): String {
+    val forms = when (unit) {
+        "шт." -> Triple("штука", "штуки", "штук")
+        "упак." -> Triple("упаковка", "упаковки", "упаковок")
+        "бут." -> Triple("бутылка", "бутылки", "бутылок")
+        else -> return if (unit.isNullOrBlank()) "$quantity" else "$quantity $unit"
+    }
+    val lastTwoDigits = kotlin.math.abs(quantity % 100)
+    val spokenUnit = when {
+        lastTwoDigits in 11L..14L -> forms.third
+        lastTwoDigits % 10 == 1L -> forms.first
+        lastTwoDigits % 10 in 2L..4L -> forms.second
+        else -> forms.third
+    }
+    return "$quantity $spokenUnit"
 }
 
 internal fun summarizeProductStock(cells: List<CellStock>, itemId: String): ProductStock {
