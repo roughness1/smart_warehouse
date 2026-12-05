@@ -36,7 +36,7 @@
 		<Metadata name="CommonModule.ДанныеДемо" id="034c6c73-53ad-5371-8e50-e2b88af9b97d" configVersion="69f080f919420e40a8f93143eb3b01ad00000000"/>
 		<Metadata name="CommonModule.ДанныеДемо.Module" id="034c6c73-53ad-5371-8e50-e2b88af9b97d.0" configVersion="74490b326bb43c4bb460d25dae8a241300000000"/>
 		<Metadata name="CommonModule.СкладскойУчет" id="336c6f8c-3ef0-59a4-a644-db58c257b350" configVersion="ac1ee4a5db7db849b22cff7bb27f5fc200000000"/>
-		<Metadata name="CommonModule.СкладскойУчет.Module" id="336c6f8c-3ef0-59a4-a644-db58c257b350.0" configVersion="f288c121330d1b44b5c66bfde5eef8fa00000000"/>
+		<Metadata name="CommonModule.СкладскойУчет.Module" id="336c6f8c-3ef0-59a4-a644-db58c257b350.0" configVersion="f96b8207f4f8dc4faa402d5ee36392d400000000"/>
 		<Metadata name="Configuration.SmartWarehouse" id="927590f0-f486-4e77-a547-5cc00e6c6148" configVersion="979183c7f2c5bb43b3d86556e48d499500000000"/>
 		<Metadata name="Configuration.SmartWarehouse.ManagedApplicationModule" id="cb358f45-0508-49bb-a353-3d839c86445d.6" configVersion="67823968adbe654eb134ab15bfc1f32900000000"/>
 		<Metadata name="Document.НачальныеОстатки" id="97175d2c-601d-5985-b6d1-2dfc8ddbd922" configVersion="a020c40f436fea47a3f5daa5535cf76000000000">
@@ -61,17 +61,26 @@
 			<Metadata name="Enum.ВидыОпераций.EnumValue.Размещение" id="34ccb998-63be-5177-a32a-eb27556a22fb"/>
 			<Metadata name="Enum.ВидыОпераций.EnumValue.Отбор" id="c0e5f696-5a59-5f34-b30a-fcea79c1c4d3"/>
 		</Metadata>
-		<Metadata name="HTTPService.СкладAPI" id="5acc3722-2fd9-58b1-ad8b-eacdf7cf6e70" configVersion="f4d19bfc23a02547b9d2de024d5bf98400000000">
+		<Metadata name="HTTPService.СкладAPI" id="5acc3722-2fd9-58b1-ad8b-eacdf7cf6e70" configVersion="586ef0c7193cfe468d4360c3ffec6e9800000000">
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.ТоварПоКоду" id="043ecc43-661c-5464-a4cd-71c525a430f9"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Ячейки.Method.GET" id="0676d4bb-06ec-412d-8be8-0c1ea84f2ee6"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.ТоварПоКоду.Method.GET" id="0a9d1fbb-0e6b-51cd-a1b9-3ec38c276c60"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Ячейки" id="0fdc5580-4a81-47fa-9dd7-4a1f917586b8"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.ЖурналОпераций.Method.GET" id="114100f1-d7f7-4ab8-b366-a57bfe6e2d90"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.КартаСклада" id="1475548a-4819-4525-a98d-57196865fcd3"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.Задания" id="1a373b5c-8baf-5eb9-ab98-f5943728f8f5"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.ОстаткиВЯчейке" id="27b910a8-9547-5719-9e13-d1c1eddbf712"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.Задания.Method.GET" id="49c486de-1ce7-57c7-936e-0231176afe33"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.КартаСклада.Method.GET" id="67ffa6bc-d4ea-4fa7-8370-ea7503f72c19"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Товары" id="6ed30266-05aa-4828-aa85-da7cb30ef171"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.Подтверждение" id="7be21e8b-b631-58d1-8851-1d79fad58801"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.ОстаткиВЯчейке.Method.GET" id="9f3d2063-e8cc-552f-878b-7596df0fa666"/>
 			<Metadata name="HTTPService.СкладAPI.URLTemplate.Подтверждение.Method.POST" id="b4154ec8-b03a-5159-93e9-c18ade03d0d8"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Задания.Method.POST" id="c8013118-4ec9-4ad2-88d5-44fd2bd5dec9"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.Товары.Method.GET" id="f0b2132d-6534-4fa7-8fa5-e70bcf852056"/>
+			<Metadata name="HTTPService.СкладAPI.URLTemplate.ЖурналОпераций" id="f41842a5-485c-48ee-9d6c-ccdbf0e2d03d"/>
 		</Metadata>
-		<Metadata name="HTTPService.СкладAPI.Module" id="5acc3722-2fd9-58b1-ad8b-eacdf7cf6e70.0" configVersion="8bdf72d8cd928349b6bb4906558cca9100000000"/>
+		<Metadata name="HTTPService.СкладAPI.Module" id="5acc3722-2fd9-58b1-ad8b-eacdf7cf6e70.0" configVersion="24e0350ccc523a419217da1240dc9ab400000000"/>
 		<Metadata name="Language.Русский" id="0d6508d3-f39c-50f0-8206-9e2092c2b856" configVersion="c297a0ddd22c154d94d6155716f168fe00000000"/>
 		<Metadata name="Subsystem.Склад" id="68b5acd3-927e-4eed-87c5-fc3903e03b62" configVersion="88bbfca7feedab44b580e32b30709dd200000000"/>
 	</ConfigVersions>

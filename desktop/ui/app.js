@@ -1,0 +1,502 @@
+import { PRODUCTS } from './demo-data.js';
+import { connect, savedConnection, warehouse } from './warehouse.js';
+
+const $ = selector => document.querySelector(selector);
+const $$ = selector => document.querySelectorAll(selector);
+const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[char]);
+const operation = { place: ['Размещение', 'op-place'], pick: ['Отбор', 'op-pick'], move: ['Перемещение', 'op-move'] };
+const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'medium' });
+const saved = savedConnection();
+const state = {
+  mode: saved.mode, screen: 'tasks', connection: 'waiting', onlineSettings: saved,
+  screens: makeScreens(), selectedCell: null, cellDetail: null,
+  query: '', newTaskId: null, saving: false, catalogs: null,
+};
+
+function makeScreens() {
+  return Object.fromEntries(['tasks', 'map', 'journal'].map(name => [name, { data: null, error: '', loading: false }]));
+}
+
+const backend = () => warehouse(state.mode);
+const map = () => state.screens.map.data ?? [];
+const cellAt = address => map().find(cell => cell.address === address);
+const productOf = item => item.product ?? PRODUCTS.find(product => product.id === item.productId)
+  ?? { id: item.productId, name: item.productId, unit: '' };
+const cellOrder = (a, b) => a.zone.localeCompare(b.zone) || a.aisle - b.aisle || a.rack - b.rack || a.level - b.level;
+const errorText = error => error.message || 'Операцию выполнить не удалось.';
+const empty = text => `<div class="card feedback">${escape(text)}</div>`;
+const loading = '<div class="card feedback" role="status">Загрузка…</div>';
+
+function dateLabel(value) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : '—';
+}
+
+function toast(text, type = 'success') {
+  $('#toast-text').textContent = text;
+  $('#toast').className = `toast show ${type}`;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 2800);
+}
+
+function showConnection(status) {
+  state.connection = status;
+  const button = $('#conn');
+  button.classList.toggle('offline', status === 'error');
+  button.classList.toggle('waiting', state.mode === 'demo' || status === 'waiting');
+  $('.conn-label').textContent = state.mode === 'demo' ? 'Деморежим'
+    : { waiting: 'Подключение…', connected: '1С · Онлайн', error: 'Ошибка связи с 1С' }[status];
+}
+
+function reportApiError(error) {
+  if (state.mode !== 'live') return;
+  if (error.status == null || error.status >= 500 || [401, 403].includes(error.status)) showConnection('error');
+  else if (state.connection === 'waiting') showConnection('connected');
+}
+
+function render(name) {
+  const entry = state.screens[name];
+  $(`#${name}-error`).classList.toggle('show', Boolean(entry.error));
+  $(`#${name}-error-text`).textContent = entry.error;
+  $(`#refresh-${name}`).disabled = entry.loading;
+  $(`[data-retry="${name}"]`).disabled = entry.loading;
+  if (name === 'tasks') renderTasks(entry);
+  if (name === 'map') renderMap(entry);
+  if (name === 'journal') renderJournal(entry);
+}
+
+async function load(name, { notify = false, force = false } = {}) {
+  const entry = state.screens[name];
+  if (entry.loading && !force) return;
+  const request = Symbol(name);
+  const current = () => entry === state.screens[name] && entry.request === request;
+  Object.assign(entry, { request, loading: true, error: '' });
+  render(name);
+  try {
+    const data = await backend()[name]();
+    if (!current()) return;
+    entry.data = data;
+    if (name === 'map') {
+      state.cellDetail = null;
+      if (!cellAt(state.selectedCell)) state.selectedCell = null;
+    }
+    if (state.mode === 'live') showConnection('connected');
+    if (notify) toast({ tasks: 'Список заданий обновлён', map: 'Карта обновлена', journal: 'Журнал обновлён' }[name]);
+  } catch (error) {
+    if (!current()) return;
+    entry.error = errorText(error);
+    if (entry.data) entry.error += ' Показаны последние загруженные данные.';
+    reportApiError(error);
+  } finally {
+    if (current()) {
+      entry.loading = false;
+      render(name);
+    }
+  }
+}
+
+function switchScreen(name, refresh = true) {
+  state.screen = name;
+  $$('.nav-btn').forEach(button => {
+    const active = button.dataset.screen === name;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-current', active ? 'page' : 'false');
+  });
+  $$('.screen').forEach(section => section.classList.toggle('active', section.id === `screen-${name}`));
+  if (refresh) void load(name);
+  else render(name);
+}
+
+const addressHtml = address => address ? `<span class="cell-addr">${escape(address)}</span>` : '<span class="cell-addr empty">—</span>';
+const quantityHtml = (qty, unit) => `<td class="qty-cell">${escape(qty ?? '—')}<span class="unit">${escape(unit)}</span></td>`;
+
+function taskColumns(record) {
+  const [label, className] = Object.hasOwn(operation, record.type) ? operation[record.type] : ['—', ''];
+  const product = productOf(record);
+  return `<td><span class="op-type ${className}"><span class="op-dot"></span>${label}</span></td>
+    <td><span class="product-name">${escape(product.name)}</span><span class="product-code">${escape(product.id)}</span></td>
+    <td>${addressHtml(record.fromCell)}</td><td>${addressHtml(record.toCell)}</td>`;
+}
+
+function renderTasks(entry) {
+  const el = $('#tasks-content');
+  const tasks = entry.data;
+  if (!tasks) { el.innerHTML = entry.loading ? loading : ''; return; }
+  if (!tasks.length) { el.innerHTML = empty('Заданий пока нет.'); return; }
+  const demo = state.mode === 'demo';
+  el.innerHTML = `<div class="card table-scroll"><table><thead><tr>
+    <th>№</th><th>Операция</th><th>Товар</th><th>Откуда</th><th>Куда</th><th>План</th><th>Статус</th>${demo ? '<th></th>' : ''}
+    </tr></thead><tbody>${tasks.map(task => {
+      const id = String(task.id);
+      const status = task.status === 'open' ? '<span class="badge badge-open">Открыто</span>'
+        : task.status === 'done' ? '<span class="badge badge-done">Выполнено</span>' : '—';
+      const action = task.status === 'open'
+        ? `<button class="btn btn-ghost btn-sm" data-confirm="${escape(id)}">Подтвердить (демо)</button>` : '';
+      return `<tr class="${task.id === state.newTaskId ? 'new' : ''}"><td title="${escape(id)}">#${escape(id.slice(0, 8))}</td>
+        ${taskColumns(task)}${quantityHtml(task.qty, task.unit)}<td>${status}</td>
+        ${demo ? `<td>${action}</td>` : ''}</tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+
+function renderJournal(entry) {
+  const el = $('#journal-content');
+  if (!entry.data) { el.innerHTML = entry.loading ? loading : ''; return; }
+  const records = [...entry.data].sort((a, b) => new Date(b.confirmedAt) - new Date(a.confirmedAt));
+  if (!records.length) { el.innerHTML = empty('Подтверждённых операций пока нет.'); return; }
+  el.innerHTML = `<div class="card table-scroll"><table><thead><tr>
+    <th>Дата и время</th><th>Операция</th><th>Товар</th><th>Откуда</th><th>Куда</th><th>Факт</th>
+    </tr></thead><tbody>${records.map(record => `<tr><td>${dateLabel(record.confirmedAt)}</td>
+      ${taskColumns(record)}${quantityHtml(record.factQty, record.unit)}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function matchingItems(cell) {
+  return cell.items.filter(item => String(productOf(item).name).toLocaleLowerCase('ru').includes(state.query));
+}
+
+function renderSearch(cells) {
+  const el = $('#search-results');
+  el.innerHTML = '';
+  if (!state.query) return;
+  const matches = cells.filter(cell => matchingItems(cell).length);
+  if (!matches.length) { el.innerHTML = empty('По этому названию ничего не найдено.'); return; }
+  el.innerHTML = matches.map(cell => `<button type="button" class="search-result" data-address="${escape(cell.address)}">
+    <span class="sr-addr">${escape(cell.address)}</span><span class="sr-info">${matchingItems(cell).map(item => {
+      const product = productOf(item);
+      return `<span class="sr-qty">${escape(product.name)} · ${escape(item.qty)} ${escape(product.unit)}</span>`;
+    }).join('<br>')}</span></button>`).join('');
+}
+
+function mapCell(cell) {
+  const selected = state.selectedCell === cell.address;
+  const occupied = cell.items.length > 0;
+  const label = `${cell.address} · ${occupied ? 'Занята' : 'Свободна'}`;
+  const classes = ['cell', occupied ? 'cell-occupied' : 'cell-free'];
+  if (selected) classes.push('cell-selected');
+  if (state.query && matchingItems(cell).length) classes.push('cell-match');
+  return `<button type="button" class="${classes.join(' ')}" data-address="${escape(cell.address)}"
+    aria-pressed="${selected}" aria-label="${escape(label)}" title="${escape(label)}">${escape(cell.rack)}</button>`;
+}
+
+function renderAisle(cells, aisle) {
+  const racks = Map.groupBy(cells, cell => cell.rack);
+  const rackNumbers = [...racks.keys()];
+  const sections = [];
+  for (let offset = 0; offset < rackNumbers.length; offset += 5) {
+    const group = rackNumbers.slice(offset, offset + 5);
+    sections.push(`<div class="section-group"><div class="section-group-label">Секция ${sections.length + 1}</div>
+      ${group.map(rack => `<div class="rack">${racks.get(rack).map(cell => `<div class="rack-level">${mapCell(cell)}</div>`).join('')}</div>`).join('')}</div>`);
+  }
+  return `<div class="aisle-block"><div class="aisle-label">Проход ${escape(aisle)}</div><div class="sections-container">${sections.join('')}</div></div>`;
+}
+
+function renderMap(entry = state.screens.map) {
+  const el = $('#zones');
+  if (!entry.data) { el.innerHTML = entry.loading ? loading : ''; $('#search-results').innerHTML = ''; renderDetail(); return; }
+  const focused = document.activeElement?.closest('#zones [data-address], #search-results [data-address]');
+  const focusContainer = focused?.closest('#zones, #search-results');
+  const cells = [...entry.data].sort(cellOrder);
+  renderSearch(cells);
+  el.innerHTML = cells.length ? [...Map.groupBy(cells, cell => cell.zone)].map(([zone, inZone]) => `
+    <div class="zone-block"><div class="zone-title">Зона ${escape(zone)}</div>
+    ${[...Map.groupBy(inZone, cell => cell.aisle)].map(([aisle, group]) => renderAisle(group, aisle)).join('')}</div>`).join('')
+    : empty('Ячеек пока нет.');
+  renderDetail();
+  if (focusContainer) {
+    focusContainer.querySelector(`[data-address="${CSS.escape(focused.dataset.address)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function renderDetail() {
+  const el = $('#cell-detail');
+  const cell = cellAt(state.selectedCell);
+  if (!cell) { el.innerHTML = '<div class="detail-panel"><div class="detail-empty">Выберите ячейку на карте</div></div>'; return; }
+  const detail = state.cellDetail;
+  const items = detail?.items ?? cell.items;
+  const status = items.length ? '<span class="badge badge-open">Занята</span>' : '<span class="badge badge-done">Свободна</span>';
+  const content = items.length ? items.map(item => {
+    const product = productOf(item);
+    return `<div class="detail-item"><div class="detail-item-name">${escape(product.name)} <span class="product-code">${escape(product.id)}</span></div>
+      <div class="detail-item-meta">Остаток: <strong>${escape(item.qty)} ${escape(product.unit)}</strong></div></div>`;
+  }).join('') : '<div class="detail-empty-cell">Ячейка пуста</div>';
+  el.innerHTML = `<div class="detail-panel"><div class="detail-header">
+    <div class="detail-cell-addr">${escape(cell.address)}</div>
+    <div class="detail-cell-meta">Зона ${escape(cell.zone)} · Проход ${escape(cell.aisle)} · Стеллаж ${escape(cell.rack)} · Уровень ${escape(cell.level)}</div>
+    ${status}</div><div class="detail-section-title">Содержимое</div>
+    ${detail?.loading ? '<div role="status">Обновляем остатки…</div>' : ''}
+    ${detail?.error ? `<div class="form-error show" role="alert">${escape(detail.error)} Показаны данные карты.</div>` : ''}
+    ${content}<button class="btn btn-primary" id="detail-create-task">Создать задание из ячейки</button></div>`;
+}
+
+async function selectCell(address) {
+  state.selectedCell = address;
+  const detail = { loading: state.mode === 'live' };
+  state.cellDetail = detail;
+  renderMap();
+  if (state.mode !== 'live') return;
+  try {
+    const items = await backend().cellStock(address);
+    if (state.cellDetail !== detail) return;
+    cellAt(address).items = items;
+    detail.items = items;
+    showConnection('connected');
+  } catch (error) {
+    if (state.cellDetail !== detail) return;
+    detail.error = errorText(error);
+    reportApiError(error);
+  } finally {
+    if (state.cellDetail === detail) { detail.loading = false; renderMap(); }
+  }
+}
+
+function dialogError(id, text = '') {
+  const el = $(`#${id}-error`);
+  el.classList.toggle('show', Boolean(text));
+  el.textContent = text;
+}
+
+function showDialog(id, focusSelector) {
+  const dialog = $(`#${id}`);
+  dialog.opener = document.activeElement;
+  dialog.classList.add('show');
+  $('#app').inert = true;
+  if (focusSelector) $(focusSelector).focus();
+}
+
+function closeDialog(id) {
+  const dialog = $(`#${id}`);
+  if (!dialog.classList.contains('show')) return;
+  dialog.classList.remove('show');
+  $('#app').inert = false;
+  dialog.opener?.focus();
+}
+
+const typeValue = () => $('input[name="op"]:checked')?.value;
+const productValue = () => state.catalogs?.products.find(item => item.id === $('#f-product').value);
+const option = (value, label) => `<option value="${escape(value)}">${escape(label)}</option>`;
+
+function updateForm() {
+  const type = typeValue();
+  $('#f-from').disabled = type === 'place';
+  $('#f-to').disabled = type === 'pick';
+  $('#f-unit').textContent = productValue()?.unit || '—';
+}
+
+async function openTask(address) {
+  if (state.saving) return;
+  const form = $('#modal');
+  state.catalogs = null;
+  dialogError('form');
+  $('#fill-example').hidden = state.mode !== 'demo';
+  $('#fill-example').disabled = true;
+  $$('input[name="op"]').forEach(radio => { radio.checked = false; });
+  $('#f-qty').value = '';
+  $('#f-unit').textContent = '—';
+  $('#f-product').innerHTML = option('', 'Загрузка справочника…');
+  $('#f-from').innerHTML = option('', 'Загрузка адресов…');
+  $('#f-to').innerHTML = option('', 'Загрузка адресов…');
+  $('#modal-save').disabled = true;
+  showDialog('modal', '#modal-close');
+  const request = Symbol('catalogs');
+  form.catalogRequest = request;
+  try {
+    const catalogs = await backend().catalogs();
+    if (form.catalogRequest !== request) return;
+    state.catalogs = catalogs;
+    $('#f-product').innerHTML = option('', '— выберите товар —') + catalogs.products.map(product => option(product.id, `${product.name} (${product.id})`)).join('');
+    const cells = [...catalogs.cells].sort(cellOrder);
+    $('#f-from').innerHTML = $('#f-to').innerHTML = option('', '— не выбрана —') + cells.map(cell => option(cell.address, cell.address)).join('');
+    if (address) {
+      const cell = cellAt(address);
+      const items = state.cellDetail?.items ?? cell?.items ?? [];
+      if (items.length) {
+        $('input[name="op"][value="move"]').checked = true;
+        $('#f-from').value = address;
+        if (items.length === 1) $('#f-product').value = items[0].productId;
+      } else {
+        $('input[name="op"][value="place"]').checked = true;
+        $('#f-to').value = address;
+      }
+    }
+    if (state.mode === 'live') showConnection('connected');
+    $('#fill-example').disabled = false;
+    $('#modal-save').disabled = false;
+    updateForm();
+  } catch (error) {
+    if (form.catalogRequest !== request) return;
+    reportApiError(error);
+    $('#f-product').innerHTML = $('#f-from').innerHTML = $('#f-to').innerHTML = option('', 'Справочник недоступен');
+    dialogError('form', errorText(error));
+  }
+}
+
+function closeTask() {
+  if (state.saving) return;
+  $('#modal').catalogRequest = null;
+  closeDialog('modal');
+}
+
+function fillExample() {
+  $('input[name="op"][value="move"]').checked = true;
+  $('#f-product').value = 'P0002';
+  $('#f-from').value = 'A-1-3';
+  $('#f-to').value = 'A-1-4';
+  $('#f-qty').value = '1';
+  updateForm();
+  dialogError('form');
+}
+
+function positiveInteger(raw) {
+  const value = Number(raw);
+  return /^\d+$/.test(raw) && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+async function saveTask() {
+  if (state.saving || !state.catalogs) return;
+  const type = typeValue();
+  const product = productValue();
+  const fromCell = type === 'place' ? null : $('#f-from').value || null;
+  const toCell = type === 'pick' ? null : $('#f-to').value || null;
+  const qty = positiveInteger($('#f-qty').value);
+  const error = !type ? 'Выберите вид операции.' : !product ? 'Выберите товар.'
+    : type !== 'place' && !fromCell ? 'Выберите ячейку отправления.'
+    : type !== 'pick' && !toCell ? 'Выберите ячейку назначения.'
+    : fromCell && fromCell === toCell ? 'Ячейки отправления и назначения должны различаться.'
+    : !qty ? 'Количество должно быть положительным целым числом.' : '';
+  dialogError('form', error);
+  if (error) return;
+  state.saving = true;
+  const formBody = $('#modal .modal-body');
+  formBody.inert = true;
+  $('#modal-save').disabled = $('#modal-close').disabled = $('#modal-cancel').disabled = true;
+  $('#modal-save').textContent = 'Сохраняем…';
+  try {
+    state.newTaskId = await backend().create({ type, productId: product.id, fromCell, toCell, qty });
+  } catch (error) {
+    dialogError('form', errorText(error));
+    reportApiError(error);
+    return;
+  } finally {
+    state.saving = false;
+    formBody.inert = false;
+    $('#modal-save').disabled = $('#modal-close').disabled = $('#modal-cancel').disabled = false;
+    $('#modal-save').textContent = 'Сохранить';
+  }
+  closeTask();
+  switchScreen('tasks', false);
+  toast('Задание создано');
+  await load('tasks', { force: true });
+}
+
+function openConfirmation(id) {
+  if (state.mode !== 'demo') return;
+  const task = state.screens.tasks.data?.find(item => String(item.id) === id);
+  if (!task || task.status !== 'open') return;
+  $('#confirmation-form').dataset.task = id;
+  $('#confirmation-summary').textContent = `${productOf(task).name} · ${task.fromCell ?? '—'} → ${task.toCell ?? '—'}`;
+  $('#confirmation-quantity').value = task.qty;
+  $('#confirmation-unit').textContent = task.unit;
+  dialogError('confirmation');
+  showDialog('confirmation-modal', '#confirmation-quantity');
+}
+
+function confirmDemo(event) {
+  event.preventDefault();
+  if (state.mode !== 'demo') return;
+  const quantity = positiveInteger($('#confirmation-quantity').value);
+  if (!quantity) { dialogError('confirmation', 'Введите положительное целое количество.'); return; }
+  try { backend().confirm(event.currentTarget.dataset.task, quantity); }
+  catch (error) { dialogError('confirmation', errorText(error)); return; }
+  closeDialog('confirmation-modal');
+  toast('Демозадание подтверждено. Остатки обновлены.');
+  void load('tasks', { force: true });
+}
+
+function openConnection() {
+  $('#connection-mode').value = state.mode;
+  $('#connection-url').value = state.onlineSettings.url || '';
+  $('#connection-user').value = state.onlineSettings.username || '';
+  $('#connection-password').value = state.onlineSettings.password || '';
+  toggleConnectionFields();
+  dialogError('connection');
+  showDialog('connection-modal', '#connection-mode');
+}
+
+function toggleConnectionFields() {
+  const fields = $('#connection-fields');
+  fields.hidden = $('#connection-mode').value === 'demo';
+  fields.querySelectorAll('input').forEach(input => { input.disabled = fields.hidden; });
+  $('#connection-url').required = !fields.hidden;
+}
+
+async function saveConnection(event) {
+  event.preventDefault();
+  const settings = {
+    mode: $('#connection-mode').value, url: $('#connection-url').value.trim(),
+    username: $('#connection-user').value.trim(), password: $('#connection-password').value,
+  };
+  const save = $('#connection-save');
+  save.disabled = true;
+  try { state.onlineSettings = await connect(settings); }
+  catch (error) { dialogError('connection', errorText(error)); return; }
+  finally { save.disabled = false; }
+  state.mode = settings.mode;
+  state.screens = makeScreens();
+  state.selectedCell = state.cellDetail = state.newTaskId = null;
+  showConnection('waiting');
+  closeDialog('connection-modal');
+  switchScreen(state.screen);
+}
+
+async function init() {
+  $$('.nav-btn').forEach(button => button.addEventListener('click', () => switchScreen(button.dataset.screen)));
+  $$('[data-retry]').forEach(button => button.addEventListener('click', () => void load(button.dataset.retry)));
+  for (const name of Object.keys(state.screens)) {
+    $(`#refresh-${name}`).addEventListener('click', () => void load(name, { notify: true }));
+  }
+  $('#tasks-content').addEventListener('click', event => {
+    const button = event.target.closest('[data-confirm]');
+    if (button) openConfirmation(button.dataset.confirm);
+  });
+  for (const selector of ['#zones', '#search-results']) {
+    $(selector).addEventListener('click', event => {
+      const button = event.target.closest('[data-address]');
+      if (button) void selectCell(button.dataset.address);
+    });
+  }
+  $('#map-search').addEventListener('input', event => {
+    state.query = event.target.value.trim().toLocaleLowerCase('ru');
+    renderMap();
+  });
+  $('#create-task').addEventListener('click', () => void openTask());
+  $('#cell-detail').addEventListener('click', event => {
+    if (event.target.closest('#detail-create-task')) void openTask(state.selectedCell);
+  });
+  $('#modal-save').addEventListener('click', saveTask);
+  $('#fill-example').addEventListener('click', fillExample);
+  $('#modal-close').addEventListener('click', closeTask);
+  $('#modal-cancel').addEventListener('click', closeTask);
+  $$('input[name="op"], #f-product').forEach(input => input.addEventListener('change', updateForm));
+  $('#f-qty').addEventListener('keydown', event => { if (event.key === 'Enter') void saveTask(); });
+  $('#confirmation-form').addEventListener('submit', confirmDemo);
+  $('#confirmation-close').addEventListener('click', () => closeDialog('confirmation-modal'));
+  $('#conn').addEventListener('click', openConnection);
+  $('#connection-form').addEventListener('submit', saveConnection);
+  $('#connection-mode').addEventListener('change', toggleConnectionFields);
+  $('#connection-close').addEventListener('click', () => closeDialog('connection-modal'));
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    closeTask();
+    closeDialog('connection-modal');
+    closeDialog('confirmation-modal');
+  });
+  showConnection('waiting');
+  if (state.mode === 'live') {
+    try { state.onlineSettings = await connect({ ...saved, username: '', password: '' }); }
+    catch (error) { reportApiError(error); }
+  }
+  switchScreen('tasks');
+}
+
+void init();

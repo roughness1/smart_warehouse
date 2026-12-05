@@ -32,6 +32,15 @@
 							<Handler>ПолучитьЗадания</Handler>
 						</Properties>
 					</Method>
+					<Method uuid="c8013118-4ec9-4ad2-88d5-44fd2bd5dec9">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>СоздатьЗадание</Handler>
+						</Properties>
+					</Method>
 				</ChildObjects>
 			</URLTemplate>
 			<URLTemplate uuid="043ecc43-661c-5464-a4cd-71c525a430f9">
@@ -87,6 +96,82 @@
 							<Comment/>
 							<HTTPMethod>GET</HTTPMethod>
 							<Handler>ПолучитьОстатки</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="6ed30266-05aa-4828-aa85-da7cb30ef171">
+				<Properties>
+					<Name>Товары</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/products</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="f0b2132d-6534-4fa7-8fa5-e70bcf852056">
+						<Properties>
+							<Name>GET</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>GET</HTTPMethod>
+							<Handler>ПолучитьТовары</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="0fdc5580-4a81-47fa-9dd7-4a1f917586b8">
+				<Properties>
+					<Name>Ячейки</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/cells</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="0676d4bb-06ec-412d-8be8-0c1ea84f2ee6">
+						<Properties>
+							<Name>GET</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>GET</HTTPMethod>
+							<Handler>ПолучитьЯчейки</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="1475548a-4819-4525-a98d-57196865fcd3">
+				<Properties>
+					<Name>КартаСклада</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/stock</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="67ffa6bc-d4ea-4fa7-8370-ea7503f72c19">
+						<Properties>
+							<Name>GET</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>GET</HTTPMethod>
+							<Handler>ПолучитьКарту</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="f41842a5-485c-48ee-9d6c-ccdbf0e2d03d">
+				<Properties>
+					<Name>ЖурналОпераций</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/journal</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="114100f1-d7f7-4ab8-b366-a57bfe6e2d90">
+						<Properties>
+							<Name>GET</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>GET</HTTPMethod>
+							<Handler>ПолучитьЖурнал</Handler>
 						</Properties>
 					</Method>
 				</ChildObjects>

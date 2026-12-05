@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Warehouse Desktop</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark"></div><span>Smart Warehouse</span></div>
+    <nav class="nav">
+      <button class="nav-btn active" data-screen="tasks">Задания</button>
+      <button class="nav-btn" data-screen="map">Карта</button>
+      <button class="nav-btn" data-screen="journal">Журнал</button>
+    </nav>
+    <button type="button" class="conn" id="conn" title="Настройки подключения">
+      <span class="conn-dot"></span>
+      <span class="conn-label">Деморежим</span>
+    </button>
+  </header>
+
+  <main>
+    <!-- ===== TASKS ===== -->
+    <section class="screen active" id="screen-tasks">
+      <div class="page-header">
+        <h1 class="page-title">Задания</h1>
+        <div class="page-actions">
+          <button class="btn btn-ghost" id="refresh-tasks">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Обновить
+          </button>
+          <button class="btn btn-primary" id="create-task">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Создать задание
+          </button>
+        </div>
+      </div>
+      <div class="error-banner" id="tasks-error">
+        <span id="tasks-error-text">Нет связи с 1С</span>
+        <button class="btn btn-ghost btn-sm" data-retry="tasks">Повторить</button>
+      </div>
+      <div id="tasks-content"></div>
+    </section>
+
+    <!-- ===== MAP ===== -->
+    <section class="screen" id="screen-map">
+      <div class="page-header">
+        <h1 class="page-title">Карта склада</h1>
+        <button class="btn btn-ghost" id="refresh-map">Обновить</button>
+      </div>
+      <div class="error-banner" id="map-error">
+        <span id="map-error-text">Нет связи с 1С</span>
+        <button class="btn btn-ghost btn-sm" data-retry="map">Повторить</button>
+      </div>
+      <div class="map-layout">
+        <div class="map-left">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="text" class="search-input" id="map-search" aria-label="Поиск по названию товара" placeholder="Поиск по названию товара…">
+          </div>
+          <div class="search-results" id="search-results"></div>
+          
+          <div class="map-legend"><span><i class="legend-free"></i>Свободна</span><span><i class="legend-occupied"></i>Занята</span></div>
+          <div class="warehouse-map" id="zones"></div>
+        </div>
+        <div class="map-right" id="cell-detail"></div>
+      </div>
+    </section>
+
+    <!-- ===== JOURNAL ===== -->
+    <section class="screen" id="screen-journal">
+      <div class="page-header">
+        <h1 class="page-title">Журнал операций</h1>
+        <div class="page-actions">
+          <button class="btn btn-ghost" id="refresh-journal">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Обновить
+          </button>
+        </div>
+      </div>
+      <div class="error-banner" id="journal-error">
+        <span id="journal-error-text">Нет связи с 1С</span>
+        <button class="btn btn-ghost btn-sm" data-retry="journal">Повторить</button>
+      </div>
+      <div id="journal-content"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ===== MODAL ===== -->
+<div class="modal-overlay" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="task-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="task-title">Новое задание</h2>
+      <button class="btn-icon" id="modal-close" title="Закрыть">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <button class="btn btn-ghost btn-sm" id="fill-example" style="margin-bottom:24px; width:100%; justify-content:center; background:var(--secondary-light); color:#B8860B;">
+        Заполнить примером (P0002, A-1-3 → A-1-4, 1 уп.)
+      </button>
+
+      <div class="field">
+        <label>Вид операции <span class="req">*</span></label>
+        <div class="radio-group" id="op-type">
+          <label><input type="radio" name="op" value="place"><span class="radio-dot"></span><span>Размещение</span></label>
+          <label><input type="radio" name="op" value="pick"><span class="radio-dot"></span><span>Отбор</span></label>
+          <label><input type="radio" name="op" value="move"><span class="radio-dot"></span><span>Перемещение</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="f-product">Товар <span class="req">*</span></label>
+        <select id="f-product"></select>
+      </div>
+
+      <div class="field">
+        <label for="f-from">Ячейка отправления</label>
+        <select id="f-from"></select>
+        <div class="hint">Обязательна для «Отбора» и «Перемещения»</div>
+      </div>
+
+      <div class="field">
+        <label for="f-to">Ячейка назначения</label>
+        <select id="f-to"></select>
+        <div class="hint">Обязательна для «Размещения» и «Перемещения». Должна отличаться от отправления.</div>
+      </div>
+
+      <div class="field">
+        <label for="f-qty">Количество <span class="req">*</span></label>
+        <div class="qty-wrap">
+          <input type="number" id="f-qty" min="1" step="1" placeholder="Целое положительное число">
+          <span class="qty-unit" id="f-unit">—</span>
+        </div>
+      </div>
+
+      <div class="form-error" id="form-error" role="alert"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="modal-cancel">Отмена</button>
+      <button class="btn btn-primary" id="modal-save">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"><span class="toast-dot"></span><span id="toast-text"></span></div>
+
+<div class="modal-overlay" id="confirmation-modal">
+  <form class="modal" id="confirmation-form" role="dialog" aria-modal="true" aria-labelledby="confirmation-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="confirmation-title">Подтверждение Android · демо</h2>
+      <button type="button" class="btn-icon" id="confirmation-close" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="confirmation-summary"></p>
+      <div class="field">
+        <label for="confirmation-quantity">Фактическое количество</label>
+        <div class="qty-wrap">
+          <input type="number" id="confirmation-quantity" required min="1" step="1">
+          <span class="qty-unit" id="confirmation-unit"></span>
+        </div>
+      </div>
+      <div class="form-error" id="confirmation-error" role="alert"></div>
+    </div>
+    <div class="modal-footer"><button type="submit" class="btn btn-primary">Подтвердить</button></div>
+  </form>
+</div>
+
+<div class="modal-overlay" id="connection-modal">
+  <form class="modal" id="connection-form" role="dialog" aria-modal="true" aria-labelledby="connection-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="connection-title">Подключение</h2>
+      <button type="button" class="btn-icon" id="connection-close" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="connection-mode">Источник данных</label>
+        <select id="connection-mode"><option value="demo">Деморежим</option><option value="live">1С:Предприятие</option></select>
+      </div>
+      <div id="connection-fields" hidden>
+        <div class="field">
+          <label for="connection-url">Адрес HTTP-сервиса</label>
+          <input type="url" id="connection-url" placeholder="http://сервер/публикация/hs/api" spellcheck="false">
+          <div class="hint">Можно вставить ссылку на список заданий с /tasks.</div>
+        </div>
+        <div class="fields-row">
+          <div class="field">
+            <label for="connection-user">Логин (если требуется)</label>
+            <input id="connection-user" autocomplete="username">
+          </div>
+          <div class="field">
+            <label for="connection-password">Пароль (до закрытия приложения)</label>
+            <input type="password" id="connection-password" autocomplete="current-password">
+          </div>
+        </div>
+      </div>
+      <div class="form-error" id="connection-error" role="alert"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="submit" class="btn btn-primary" id="connection-save">Применить</button>
+    </div>
+  </form>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
