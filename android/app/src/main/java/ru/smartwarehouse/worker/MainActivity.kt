@@ -43,7 +43,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.isActive
 
-private const val WAREHOUSE_API_URL = "http://25.8.56.159:8080/wms/hs/api"
+private const val WAREHOUSE_API_URL = "https://pcw11.tail912023.ts.net/wms/hs/api"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
