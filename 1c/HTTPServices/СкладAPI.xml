@@ -176,6 +176,25 @@
 					</Method>
 				</ChildObjects>
 			</URLTemplate>
+			<URLTemplate uuid="763ad3f6-a6b8-4e16-bc24-3eb6127487d5">
+				<Properties>
+					<Name>Отмена</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/tasks/{id}/cancel</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="091a2fc3-1a30-4b46-b321-f18484172254">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>ОтменитьЗадание</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
 		</ChildObjects>
 	</HTTPService>
 </MetaDataObject>

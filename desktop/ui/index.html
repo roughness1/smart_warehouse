@@ -76,7 +76,7 @@
         <div class="map-left">
           <div class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-            <input type="text" class="search-input" id="map-search" aria-label="Поиск по названию товара" placeholder="Поиск по названию товара…">
+            <input type="text" class="search-input" id="map-search" aria-label="Поиск по названию или коду товара" placeholder="Поиск по названию или коду товара…">
           </div>
           <div class="search-results" id="search-results"></div>
           
@@ -130,19 +130,19 @@
         </div>
       </div>
 
-      <div class="field">
-        <label for="f-product">Товар <span class="req">*</span></label>
-        <select id="f-product"></select>
-        <div class="form-note" id="form-note" role="status"></div>
-      </div>
-
-      <div class="field">
+      <div class="field" id="f-from-field">
         <label for="f-from">Ячейка отправления</label>
         <select id="f-from"></select>
         <div class="hint" id="f-from-hint">Только занятые ячейки. Обязательна для «Отбора» и «Перемещения».</div>
       </div>
 
       <div class="field">
+        <label for="f-product">Товар <span class="req">*</span></label>
+        <select id="f-product"></select>
+        <div class="form-note" id="form-note" role="status"></div>
+      </div>
+
+      <div class="field" id="f-to-field">
         <label for="f-to">Ячейка назначения</label>
         <select id="f-to"></select>
         <div class="hint" id="f-to-hint">Только свободные ячейки. Обязательна для «Размещения» и «Перемещения».</div>
@@ -178,7 +178,7 @@
     </div>
     <div class="modal-body">
       <p id="confirmation-summary"></p>
-      <div class="field">
+      <div class="field" id="confirmation-quantity-field">
         <label for="confirmation-quantity">Фактическое количество</label>
         <div class="qty-wrap">
           <input type="number" id="confirmation-quantity" required min="1" step="1">
@@ -187,7 +187,7 @@
       </div>
       <div class="form-error" id="confirmation-error" role="alert"></div>
     </div>
-    <div class="modal-footer"><button type="submit" class="btn btn-primary">Подтвердить</button></div>
+    <div class="modal-footer"><button type="submit" class="btn btn-primary" id="confirmation-submit">Подтвердить</button></div>
   </form>
 </div>
 

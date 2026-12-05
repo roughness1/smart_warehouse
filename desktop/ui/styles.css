@@ -118,6 +118,8 @@
 
   .badge { display: inline-block; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.2px; }
   .badge-open { background: var(--secondary-light); color: #D19E1A; }
+  .badge-cancelled { background: var(--surface-soft); color: var(--text-muted); }
+  .task-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .badge-done { background: var(--success-bg); color: #2E9366; }
 
   .qty-cell { font-weight: 700; }
@@ -152,11 +154,11 @@
   .aisle-block { display: flex; gap: 24px; align-items: stretch; margin-bottom: 24px; }
   .aisle-label { width: 80px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.5px; border-right: 2px dashed var(--border); padding-right: 14px; white-space: nowrap; }
   
-  .sections-container { display: flex; gap: 20px; flex: 1; overflow-x: auto; padding: 10px 4px 4px; }
-  .section-group { display: flex; gap: 8px; padding: 12px; border: 2px dashed var(--border); border-radius: var(--radius-md); position: relative; }
+  .sections-container { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; flex: 1; min-width: 0; max-width: 960px; padding: 10px 4px 4px; }
+  .section-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; gap: 8px; padding: 12px; border: 2px dashed var(--border); border-radius: var(--radius-md); position: relative; }
   .section-group-label { position: absolute; top: -10px; left: 16px; background: var(--surface); padding: 0 8px; font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; }
   
-  .rack { display: flex; flex-direction: column; gap: 6px; width: 48px; }
+  .rack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .rack-level { display: flex; align-items: center; justify-content: center; }
   
   .cell { position: relative; width: 100%; aspect-ratio: 1; border-radius: 10px; background: var(--bg); border: 2px solid var(--border); cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--text-muted); }
@@ -172,7 +174,6 @@
   .map-legend i { width: 14px; height: 14px; border-radius: 4px; background: var(--surface); }
   .legend-free { border: 2px dashed var(--border); }
   .map-legend .legend-occupied { border: 2px solid var(--primary); background: var(--primary-light); }
-  .rack { min-width: 24px; }
   .search-result { font-family: inherit; text-align: left; width: 100%; }
   button.search-result { border: 0; }
   #detail-create-task { width: 100%; margin-top: auto; }
@@ -184,6 +185,10 @@
   :focus-visible { outline: 2px solid var(--primary-hover); outline-offset: 3px; }
   @media (max-width: 1100px) {
     .map-layout { grid-template-columns: minmax(0, 1fr) 295px; gap: 16px; }
+    .warehouse-map { padding: 24px; }
+    .aisle-block { flex-direction: column; gap: 8px; }
+    .aisle-label { width: auto; align-self: flex-start; padding: 0; border-right: 0; }
+    .section-group { padding: 10px; }
     .topbar { gap: 20px; }
   }
 
@@ -194,6 +199,7 @@
   .detail-header { margin-bottom: 24px; }
   .detail-cell-addr { font-size: 32px; font-weight: 700; color: var(--text-main); letter-spacing: -0.5px; margin-bottom: 8px; }
   .detail-cell-meta { font-size: 13px; color: var(--text-muted); font-weight: 500; margin-bottom: 16px; }
+  .detail-capacity { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding: 10px 12px; background: var(--surface-soft); border-radius: var(--radius-sm); }
   .detail-section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-light); font-weight: 700; margin-bottom: 12px; }
   .detail-item { background: var(--bg); border-radius: var(--radius-md); padding: 16px; margin-bottom: 10px; }
   .detail-item-name { font-weight: 700; color: var(--text-main); margin-bottom: 4px; }

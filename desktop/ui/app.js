@@ -1,5 +1,5 @@
 import { PRODUCTS } from './demo-data.js';
-import { connect, savedConnection, warehouse } from './warehouse.js';
+import { connect, destinationReserved, reservedStock, savedConnection, warehouse } from './warehouse.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => document.querySelectorAll(selector);
@@ -8,11 +8,12 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 })[char]);
 const operation = { place: ['Размещение', 'op-place'], pick: ['Отбор', 'op-pick'], move: ['Перемещение', 'op-move'] };
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'medium' });
+const quantityFormat = new Intl.NumberFormat('ru-RU');
 const saved = savedConnection();
 const state = {
   mode: saved.mode, screen: 'tasks', connection: 'waiting', onlineSettings: saved,
   screens: makeScreens(), selectedCell: null, cellDetail: null,
-  query: '', newTaskId: null, saving: false, catalogs: null, formCells: null,
+  query: '', newTaskId: null, saving: false, confirming: false, catalogs: null, formCells: null, formTasks: [],
 };
 
 function makeScreens() {
@@ -128,17 +129,21 @@ function renderTasks(entry) {
   if (!tasks) { el.innerHTML = entry.loading ? loading : ''; return; }
   if (!tasks.length) { el.innerHTML = empty('Заданий пока нет.'); return; }
   const demo = state.mode === 'demo';
+  const newest = tasks.find(task => task.id === state.newTaskId);
+  const ordered = newest ? [newest, ...tasks.filter(task => task !== newest)] : tasks;
   el.innerHTML = `<div class="card table-scroll"><table><thead><tr>
-    <th>№</th><th>Операция</th><th>Товар</th><th>Откуда</th><th>Куда</th><th>План</th><th>Статус</th>${demo ? '<th></th>' : ''}
-    </tr></thead><tbody>${tasks.map(task => {
+    <th>№</th><th>Операция</th><th>Товар</th><th>Откуда</th><th>Куда</th><th>План</th><th>Статус</th><th></th>
+    </tr></thead><tbody>${ordered.map(task => {
       const id = String(task.id);
       const status = task.status === 'open' ? '<span class="badge badge-open">Открыто</span>'
-        : task.status === 'done' ? '<span class="badge badge-done">Выполнено</span>' : '—';
-      const action = task.status === 'open'
-        ? `<button class="btn btn-ghost btn-sm" data-confirm="${escape(id)}">Подтвердить (демо)</button>` : '';
+        : task.status === 'done' ? '<span class="badge badge-done">Выполнено</span>'
+          : task.status === 'cancelled' ? '<span class="badge badge-cancelled">Отменено</span>' : '—';
+      const actions = task.status === 'open' ? `
+        ${demo ? `<button class="btn btn-ghost btn-sm" data-task-action="confirm" data-task-id="${escape(id)}">Подтвердить (демо)</button>` : ''}
+        <button class="btn btn-ghost btn-sm" data-task-action="cancel" data-task-id="${escape(id)}">Отменить</button>` : '';
       return `<tr class="${task.id === state.newTaskId ? 'new' : ''}"><td title="${escape(id)}">#${escape(id.slice(0, 8))}</td>
         ${taskColumns(task)}${quantityHtml(task.qty, task.unit)}<td>${status}</td>
-        ${demo ? `<td>${action}</td>` : ''}</tr>`;
+        <td><div class="task-actions">${actions}</div></td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
 
@@ -153,8 +158,13 @@ function renderJournal(entry) {
       ${taskColumns(record)}${quantityHtml(record.factQty, record.unit)}</tr>`).join('')}</tbody></table></div>`;
 }
 
+const searchText = value => String(value ?? '').toLocaleLowerCase('ru').replaceAll('ё', 'е').trim();
+
 function matchingItems(cell) {
-  return cell.items.filter(item => String(productOf(item).name).toLocaleLowerCase('ru').includes(state.query));
+  return cell.items.filter(item => {
+    const product = productOf(item);
+    return searchText(product.name).includes(state.query) || searchText(product.id).includes(state.query);
+  });
 }
 
 function renderSearch(cells) {
@@ -162,7 +172,7 @@ function renderSearch(cells) {
   el.innerHTML = '';
   if (!state.query) return;
   const matches = cells.filter(cell => matchingItems(cell).length);
-  if (!matches.length) { el.innerHTML = empty('По этому названию ничего не найдено.'); return; }
+  if (!matches.length) { el.innerHTML = empty('По этому запросу ничего не найдено.'); return; }
   el.innerHTML = matches.map(cell => `<button type="button" class="search-result" data-address="${escape(cell.address)}">
     <span class="sr-addr">${escape(cell.address)}</span><span class="sr-info">${matchingItems(cell).map(item => {
       const product = productOf(item);
@@ -217,6 +227,11 @@ function renderDetail() {
   const detail = state.cellDetail;
   const items = detail?.items ?? cell.items;
   const status = items.length ? '<span class="badge badge-open">Занята</span>' : '<span class="badge badge-done">Свободна</span>';
+  const capacity = cell.capacityUnits;
+  const used = items.reduce((total, item) => total + Number(item.qty), 0);
+  const space = Number.isFinite(capacity) && capacity >= 0
+    ? `${quantityFormat.format(Math.max(0, capacity - used))} из ${quantityFormat.format(capacity)} уч. ед.`
+    : 'Вместимость недоступна';
   const content = items.length ? items.map(item => {
     const product = productOf(item);
     return `<div class="detail-item"><div class="detail-item-name">${escape(product.name)} <span class="product-code">${escape(product.id)}</span></div>
@@ -225,7 +240,8 @@ function renderDetail() {
   el.innerHTML = `<div class="detail-panel"><div class="detail-header">
     <div class="detail-cell-addr">${escape(cell.address)}</div>
     <div class="detail-cell-meta">Зона ${escape(cell.zone)} · Проход ${escape(cell.aisle)} · Стеллаж ${escape(cell.rack)} · Уровень ${escape(cell.level)}</div>
-    ${status}</div><div class="detail-section-title">Содержимое</div>
+    ${status}<div class="detail-capacity"><span>Свободное место</span><strong>${space}</strong></div>
+    </div><div class="detail-section-title">Содержимое</div>
     ${detail?.loading ? '<div role="status">Обновляем остатки…</div>' : ''}
     ${detail?.error ? `<div class="form-error show" role="alert">${escape(detail.error)} Показаны данные карты.</div>` : ''}
     ${content}<button class="btn btn-primary" id="detail-create-task">Создать задание из ячейки</button></div>`;
@@ -236,6 +252,7 @@ async function selectCell(address) {
   const detail = { loading: state.mode === 'live' };
   state.cellDetail = detail;
   renderMap();
+  $(`#zones [data-address="${CSS.escape(address)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (state.mode !== 'live') return;
   try {
     const items = await backend().cellStock(address);
@@ -279,9 +296,9 @@ const productValue = () => state.catalogs?.products.find(item => item.id === $('
 const option = (value, label) => `<option value="${escape(value)}">${escape(label)}</option>`;
 const placeholderOption = text => `<option value="" disabled selected>${escape(text)}</option>`;
 
-const cellProducts = address => cellItems(state.formCells?.find(cell => cell.address === address)).map(productOf);
-const cellStock = (address, productId) => cellItems(state.formCells?.find(cell => cell.address === address))
-  .find(item => item.productId === productId)?.qty ?? 0;
+const formCell = address => state.formCells?.find(cell => cell.address === address);
+const availableStock = (address, item) => Math.max(0, item.qty - reservedStock(state.formTasks, address, item.productId));
+const cellProducts = cell => cellItems(cell).filter(item => availableStock(cell.address, item) > 0).map(productOf);
 
 function setNote(text = '') {
   const note = $('#form-note');
@@ -299,7 +316,7 @@ function validateQty() {
   if (raw && qty === null) {
     text = 'Введите целое число больше нуля.';
   } else if (raw && max !== null && qty > max) {
-    text = `Доступно только ${max} ${$('#f-unit').textContent} в ячейке ${$('#f-from').value}.`;
+    text = `Допустимое количество — до ${max} ${$('#f-unit').textContent}.`;
   }
   error.textContent = text;
   error.classList.toggle('show', Boolean(text));
@@ -315,37 +332,28 @@ function syncForm({ changed = '' } = {}) {
   const toSelect = $('#f-to');
   const productSelect = $('#f-product');
   const cells = state.formCells;
-  const occupied = cells.filter(isOccupied).sort(cellOrder);
-  const free = cells.filter(cell => !isOccupied(cell)).sort(cellOrder);
+  const occupied = cells.filter(cell => cellProducts(cell).length).sort(cellOrder);
+  const free = cells.filter(cell => !isOccupied(cell) && cell.capacityUnits !== 0
+    && !destinationReserved(state.formTasks, cell.address)).sort(cellOrder);
   const previous = { from: fromSelect.value, to: toSelect.value, product: productSelect.value };
   const noType = 'Сначала выберите вид операции';
+  if (changed) setNote();
 
-  $('#f-from-hint').textContent = !type ? noType
-    : type === 'place' ? 'Для «Размещения» не используется.'
-      : 'Только занятые ячейки. Обязательна для «Отбора» и «Перемещения».';
-  $('#f-to-hint').textContent = !type ? noType
-    : type === 'pick' ? 'Для «Отбора» не используется.'
-      : 'Только свободные ячейки. Обязательна для «Размещения» и «Перемещения».';
+  $('#f-from-field').hidden = type === 'place';
+  $('#f-to-field').hidden = type === 'pick';
+  $('#f-from-hint').textContent = type ? 'Ячейки с доступным остатком.' : noType;
+  $('#f-to-hint').textContent = type ? 'Только пустые ячейки без назначенного задания.' : noType;
 
   const fromEnabled = type === 'move' || type === 'pick';
   const fromChoices = fromEnabled ? occupied : [];
   fromSelect.innerHTML = placeholderOption(!type ? noType
-    : fromEnabled ? (fromChoices.length ? '— выберите занятую ячейку —' : 'Нет занятых ячеек')
+    : fromEnabled ? (fromChoices.length ? '— выберите ячейку —' : 'Нет ячеек с доступным остатком')
       : 'Не требуется для «Размещения»')
     + fromChoices.map(cell => option(cell.address, cell.address)).join('');
   fromSelect.disabled = !fromEnabled || !fromChoices.length;
   fromSelect.value = fromChoices.some(cell => cell.address === previous.from) ? previous.from : '';
 
   const fromAddress = fromSelect.value;
-  const toEnabled = type === 'move' || type === 'place';
-  const toChoices = toEnabled ? free.filter(cell => cell.address !== fromAddress) : [];
-  toSelect.innerHTML = placeholderOption(!type ? noType
-    : toEnabled ? (toChoices.length ? '— выберите свободную ячейку —' : 'Нет свободных ячеек')
-      : 'Не требуется для «Отбора»')
-    + toChoices.map(cell => option(cell.address, cell.address)).join('');
-  toSelect.disabled = !toEnabled || !toChoices.length;
-  toSelect.value = toChoices.some(cell => cell.address === previous.to) ? previous.to : '';
-
   let products = [];
   let productPrompt;
   if (!type) {
@@ -356,7 +364,9 @@ function syncForm({ changed = '' } = {}) {
   } else if (!fromAddress) {
     productPrompt = '— сначала выберите ячейку отправления —';
   } else {
-    products = cellProducts(fromAddress).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    const stockProductIds = new Set(cellProducts(formCell(fromAddress)).map(product => product.id));
+    products = state.catalogs.products.filter(product => stockProductIds.has(product.id))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     productPrompt = products.length ? '— выберите товар —' : 'В ячейке нет доступных товаров';
   }
   productSelect.innerHTML = placeholderOption(productPrompt)
@@ -365,22 +375,38 @@ function syncForm({ changed = '' } = {}) {
   productSelect.value = products.some(item => item.id === previous.product) ? previous.product : '';
   if (changed === 'from' && previous.product && !productSelect.value && fromAddress) {
     const dropped = state.catalogs.products.find(item => item.id === previous.product);
-    setNote(`Товар «${dropped?.name ?? previous.product}» сброшен: его нет в ячейке ${fromAddress}.`);
+    setNote(`Товар «${dropped?.name ?? previous.product}» недоступен в ячейке ${fromAddress}. Выберите товар заново.`);
   }
 
   const product = productValue() ?? null;
-  const maxQty = product && fromEnabled && fromAddress ? cellStock(fromAddress, product.id) : null;
+  const toEnabled = type === 'move' || type === 'place';
+  const toChoices = toEnabled && product ? free : [];
+  toSelect.innerHTML = placeholderOption(!type ? noType : !product ? 'Сначала выберите товар'
+    : toChoices.length ? '— выберите свободную ячейку —' : 'Нет свободных ячеек')
+    + toChoices.map(cell => option(cell.address, cell.address)).join('');
+  toSelect.disabled = !toChoices.length;
+  toSelect.value = toChoices.some(cell => cell.address === previous.to) ? previous.to : '';
+
+  const sourceItem = cellItems(formCell(fromAddress)).find(item => item.productId === product?.id);
+  const sourceLimit = sourceItem ? availableStock(fromAddress, sourceItem) : null;
+  const destination = formCell(toSelect.value);
+  const targetLimit = destination?.capacityUnits ?? null;
+  const maxQty = sourceLimit === null ? targetLimit : targetLimit === null ? sourceLimit : Math.min(sourceLimit, targetLimit);
   const qty = $('#f-qty');
-  qty.disabled = !product;
+  qty.disabled = !product || (toEnabled && !destination);
   if (!product) qty.value = '';
   if (maxQty === null) qty.removeAttribute('max'); else qty.max = String(maxQty);
   qty.placeholder = product
-    ? (maxQty === null ? 'Целое положительное число' : `Не больше ${maxQty}`)
+    ? (!destination && toEnabled ? 'Сначала выберите ячейку назначения'
+      : maxQty === null ? 'Целое положительное число' : `Не больше ${maxQty}`)
     : 'Сначала выберите товар';
   $('#f-unit').textContent = product?.unit || '—';
   const hint = $('#f-qty-hint');
   hint.hidden = maxQty === null;
-  hint.textContent = maxQty === null ? '' : `Доступно в ${fromAddress}: ${maxQty} ${product.unit}`;
+  hint.textContent = [
+    sourceLimit === null ? '' : `Доступно в ${fromAddress}: ${sourceLimit} ${product.unit}`,
+    targetLimit === null ? '' : `Вместимость ${destination.address}: ${targetLimit} ${product.unit}`,
+  ].filter(Boolean).join(' · ');
   validateQty();
 }
 
@@ -401,8 +427,8 @@ function prefillFromCell(address) {
       syncForm();
     }
   } else {
-    $('#f-to').value = address;
-    syncForm();
+    // The destination is applied once a product is selected.
+    $('#modal').preferredDestination = address;
   }
 }
 
@@ -411,6 +437,9 @@ async function openTask(address) {
   const form = $('#modal');
   state.catalogs = null;
   state.formCells = null;
+  state.formTasks = [];
+  form.preferredDestination = null;
+  $('#f-from-field').hidden = $('#f-to-field').hidden = false;
   dialogError('form');
   setNote();
   $('#fill-example').hidden = state.mode !== 'demo';
@@ -432,10 +461,11 @@ async function openTask(address) {
   const request = Symbol('catalogs');
   form.catalogRequest = request;
   try {
-    const [catalogs, cells] = await Promise.all([backend().catalogs(), backend().map()]);
+    const [catalogs, cells, tasks] = await Promise.all([backend().catalogs(), backend().map(), backend().tasks()]);
     if (form.catalogRequest !== request) return;
     state.catalogs = catalogs;
     state.formCells = cells;
+    state.formTasks = tasks;
     if (state.mode === 'live') showConnection('connected');
     $('#fill-example').disabled = false;
     $('#modal-save').disabled = false;
@@ -513,31 +543,62 @@ async function saveTask() {
   }
   closeTask();
   switchScreen('tasks', false);
+  $('#screen-tasks').scrollTop = 0;
   toast('Задание создано');
+  const newTaskId = state.newTaskId;
   await load('tasks', { force: true });
+  setTimeout(() => {
+    if (state.newTaskId === newTaskId) state.newTaskId = null;
+  }, 2000);
 }
 
-function openConfirmation(id) {
-  if (state.mode !== 'demo') return;
+function openConfirmation(id, action) {
+  const cancelling = action === 'cancel';
+  if (!cancelling && state.mode !== 'demo') return;
   const task = state.screens.tasks.data?.find(item => String(item.id) === id);
   if (!task || task.status !== 'open') return;
-  $('#confirmation-form').dataset.task = id;
-  $('#confirmation-summary').textContent = `${productOf(task).name} · ${task.fromCell ?? '—'} → ${task.toCell ?? '—'}`;
+  const form = $('#confirmation-form');
+  form.dataset.task = id;
+  form.dataset.action = action;
+  $('#confirmation-title').textContent = cancelling ? 'Отменить задание?' : 'Подтверждение Android · демо';
+  $('#confirmation-summary').textContent = `#${id.slice(0, 8)} · ${productOf(task).name} · ${task.fromCell ?? '—'} → ${task.toCell ?? '—'}`;
+  $('#confirmation-quantity-field').hidden = cancelling;
+  $('#confirmation-quantity').disabled = cancelling;
   $('#confirmation-quantity').value = task.qty;
   $('#confirmation-unit').textContent = task.unit;
+  $('#confirmation-submit').textContent = cancelling ? 'Отменить задание' : 'Подтвердить';
   dialogError('confirmation');
-  showDialog('confirmation-modal', '#confirmation-quantity');
+  showDialog('confirmation-modal', cancelling ? '#confirmation-close' : '#confirmation-quantity');
 }
 
-function confirmDemo(event) {
+function closeConfirmation() {
+  if (!state.confirming) closeDialog('confirmation-modal');
+}
+
+async function submitConfirmation(event) {
   event.preventDefault();
-  if (state.mode !== 'demo') return;
+  if (state.confirming) return;
+  const { task: id, action } = event.currentTarget.dataset;
+  const cancelling = action === 'cancel';
+  if (!cancelling && state.mode !== 'demo') return;
   const quantity = positiveInteger($('#confirmation-quantity').value);
-  if (!quantity) { dialogError('confirmation', 'Введите положительное целое количество.'); return; }
-  try { backend().confirm(event.currentTarget.dataset.task, quantity); }
-  catch (error) { dialogError('confirmation', errorText(error)); return; }
-  closeDialog('confirmation-modal');
-  toast('Демозадание подтверждено. Остатки обновлены.');
+  if (!cancelling && !quantity) { dialogError('confirmation', 'Введите положительное целое количество.'); return; }
+  state.confirming = true;
+  $('#confirmation-submit').disabled = $('#confirmation-close').disabled = true;
+  try {
+    if (cancelling) await backend().cancel(id);
+    else backend().confirm(id, quantity);
+  } catch (error) {
+    dialogError('confirmation', errorText(error));
+    reportApiError(error);
+    if (error.code === 'already_completed') void load('tasks', { force: true });
+    return;
+  } finally {
+    state.confirming = false;
+    $('#confirmation-submit').disabled = $('#confirmation-close').disabled = false;
+  }
+  closeConfirmation();
+  toast(cancelling ? 'Задание отменено' : 'Демозадание подтверждено. Остатки обновлены.');
   void load('tasks', { force: true });
 }
 
@@ -584,8 +645,8 @@ async function init() {
     $(`#refresh-${name}`).addEventListener('click', () => void load(name, { notify: true }));
   }
   $('#tasks-content').addEventListener('click', event => {
-    const button = event.target.closest('[data-confirm]');
-    if (button) openConfirmation(button.dataset.confirm);
+    const button = event.target.closest('[data-task-action]');
+    if (button) openConfirmation(button.dataset.taskId, button.dataset.taskAction);
   });
   for (const selector of ['#zones', '#search-results']) {
     $(selector).addEventListener('click', event => {
@@ -594,7 +655,7 @@ async function init() {
     });
   }
   $('#map-search').addEventListener('input', event => {
-    state.query = event.target.value.trim().toLocaleLowerCase('ru');
+    state.query = searchText(event.target.value);
     renderMap();
   });
   $('#create-task').addEventListener('click', () => void openTask());
@@ -612,18 +673,23 @@ async function init() {
     syncForm();
   }));
   $('#f-from').addEventListener('change', () => {
-    $('#f-qty').value = '';
     syncForm({ changed: 'from' });
   });
   $('#f-to').addEventListener('change', () => syncForm({ changed: 'to' }));
   $('#f-product').addEventListener('change', () => {
     $('#f-qty').value = '';
     syncForm({ changed: 'product' });
+    const preferred = $('#modal').preferredDestination;
+    $('#modal').preferredDestination = null;
+    if (preferred && [...$('#f-to').options].some(item => item.value === preferred)) {
+      $('#f-to').value = preferred;
+      syncForm();
+    }
   });
   $('#f-qty').addEventListener('input', validateQty);
   $('#f-qty').addEventListener('keydown', event => { if (event.key === 'Enter') void saveTask(); });
-  $('#confirmation-form').addEventListener('submit', confirmDemo);
-  $('#confirmation-close').addEventListener('click', () => closeDialog('confirmation-modal'));
+  $('#confirmation-form').addEventListener('submit', submitConfirmation);
+  $('#confirmation-close').addEventListener('click', closeConfirmation);
   $('#conn').addEventListener('click', openConnection);
   $('#connection-form').addEventListener('submit', saveConnection);
   $('#connection-mode').addEventListener('change', toggleConnectionFields);
@@ -632,7 +698,7 @@ async function init() {
     if (event.key !== 'Escape') return;
     closeTask();
     closeDialog('connection-modal');
-    closeDialog('confirmation-modal');
+    closeConfirmation();
   });
   showConnection('waiting');
   if (state.mode === 'live') {

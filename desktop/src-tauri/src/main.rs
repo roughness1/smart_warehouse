@@ -23,6 +23,7 @@ enum Request {
     Stock,
     Journal,
     CreateTask { payload: Value },
+    CancelTask { id: String },
 }
 
 #[derive(Debug, Serialize)]
@@ -104,13 +105,14 @@ async fn request_api(request: Request, api: State<'_, WarehouseApi>) -> Result<V
         Request::Stock => (Method::GET, vec!["stock"], None),
         Request::Journal => (Method::GET, vec!["journal"], None),
         Request::CreateTask { payload } => (Method::POST, vec!["tasks"], Some(payload)),
+        Request::CancelTask { id } => (Method::POST, vec!["tasks", id.as_str(), "cancel"], None),
     };
     url.path_segments_mut()
         .map_err(|_| ApiError::new("Некорректный адрес HTTP-сервиса 1С."))?
         .pop_if_empty()
         .extend(segments);
 
-    let creating = method == Method::POST;
+    let creating = matches!(&request, Request::CreateTask { .. });
     let mut request = api
         .client
         .request(method, url)

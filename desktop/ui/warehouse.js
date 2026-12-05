@@ -118,51 +118,96 @@ const live = {
     }
     return result.id;
   },
+  async cancel(id) {
+    const result = await request('cancelTask', { id });
+    if (result?.id !== id || result.status !== 'cancelled') {
+      throw new Error('1С вернула неожиданный ответ. Обновите список заданий.');
+    }
+  },
 };
 
-const demoData = readStorage(DEMO_KEY) ?? {
+function readDemoData() {
+  const saved = readStorage(DEMO_KEY);
+  if (!saved || !saved.cells.some(cell => cell.aisle === 2)) return saved;
+
+  // The old demo put racks 11–20 in a second aisle with numbers 1–10.
+  const oldAddresses = new Map(LOCATIONS.filter(cell => cell.rack > 10)
+    .map(cell => [`${cell.zone}-2-${cell.rack - 10}`, cell]));
+  const address = old => oldAddresses.get(old)?.address ?? old;
+  for (const cell of saved.cells) Object.assign(cell, oldAddresses.get(cell.address));
+  for (const task of [...saved.tasks, ...saved.journal]) {
+    task.fromCell = address(task.fromCell);
+    task.toCell = address(task.toCell);
+  }
+  return saved;
+}
+
+const demoData = readDemoData() ?? {
   tasks: initialTasks(), journal: initialJournal(),
-  cells: Array.from({ length: 40 }, (_, index) => {
-    const zone = index < 20 ? 'A' : 'B';
-    const aisle = Math.floor(index / 10) % 2 + 1;
-    const rack = index % 10 + 1;
-    const address = `${zone}-${aisle}-${rack}`;
-    return { address, zone, aisle, rack, level: 1, items: CELL_STOCK[address] ?? [] };
-  }),
+  cells: LOCATIONS.map(cell => ({ ...cell, items: CELL_STOCK[cell.address] ?? [] })),
 };
 
 const demoCell = address => demoData.cells.find(cell => cell.address === address);
 const demoProduct = id => PRODUCTS.find(item => item.id === id);
 const demoStock = (address, productId) => demoCell(address)?.items.find(item => item.productId === productId);
 const saveDemo = () => writeStorage(DEMO_KEY, demoData);
+const demoCapacity = 100;
 
-function checkDemoStock(address, productId, qty) {
-  const available = demoStock(address, productId)?.qty ?? 0;
+export function reservedStock(tasks, address, productId) {
+  return tasks.reduce((sum, task) => task.status === 'open' && task.fromCell === address && task.productId === productId
+    ? sum + task.qty : sum, 0);
+}
+
+export const destinationReserved = (tasks, address) => tasks.some(task => task.status === 'open' && task.toCell === address);
+
+function checkDemoStock(address, productId, qty, reserved = 0) {
+  if (!address) return;
+  const available = Math.max(0, (demoStock(address, productId)?.qty ?? 0) - reserved);
   if (available < qty) {
     const product = demoProduct(productId);
     throw new Error(`В ячейке ${address} доступно ${available} ${product.unit} товара «${product.name}».`);
   }
 }
 
+function checkDemoDestination(address, qty) {
+  if (!address) return;
+  const cell = demoCell(address);
+  const capacity = cell.capacityUnits ?? demoCapacity;
+  if (qty > capacity) throw new Error(`В ячейку ${address} помещается до ${capacity} учётных единиц.`);
+  if (cell.items.length) throw new Error(`Ячейка ${address} занята.`);
+}
+
 const demo = {
   async tasks() { return demoData.tasks; },
-  async map() { return demoData.cells; },
+  async map() { return demoData.cells.map(cell => ({ capacityUnits: demoCapacity, ...cell })); },
   async cellStock(address) { return demoCell(address).items; },
   async journal() { return demoData.journal; },
   async catalogs() { return { products: PRODUCTS, cells: demoData.cells }; },
   async create(data) {
-    if (data.fromCell) checkDemoStock(data.fromCell, data.productId, data.qty);
+    checkDemoStock(data.fromCell, data.productId, data.qty, reservedStock(demoData.tasks, data.fromCell, data.productId));
+    checkDemoDestination(data.toCell, data.qty);
+    if (data.toCell && destinationReserved(demoData.tasks, data.toCell)) {
+      throw new Error(`Ячейка ${data.toCell} уже назначена другому открытому заданию.`);
+    }
     const id = Math.max(0, ...demoData.tasks.map(item => Number(item.id))) + 1;
     const unit = demoProduct(data.productId).unit;
     demoData.tasks.unshift({ ...data, id, unit, status: 'open' });
     saveDemo();
     return id;
   },
+  async cancel(id) {
+    const task = demoData.tasks.find(item => String(item.id) === id);
+    if (!task || task.status === 'done') throw new Error('Это задание уже завершено или отсутствует.');
+    task.status = 'cancelled';
+    saveDemo();
+  },
   confirm(id, factQty) {
     const task = demoData.tasks.find(item => String(item.id) === id);
     if (!task || task.status !== 'open') throw new Error('Это задание уже завершено или отсутствует.');
+    if (factQty > task.qty) throw new Error(`Факт не может превышать план: ${task.qty} ${task.unit}.`);
+    checkDemoStock(task.fromCell, task.productId, factQty);
+    checkDemoDestination(task.toCell, factQty);
     if (task.fromCell) {
-      checkDemoStock(task.fromCell, task.productId, factQty);
       const source = demoStock(task.fromCell, task.productId);
       source.qty -= factQty;
       if (source.qty === 0) {
@@ -170,11 +215,7 @@ const demo = {
         cell.items = cell.items.filter(item => item !== source);
       }
     }
-    if (task.toCell) {
-      const target = demoStock(task.toCell, task.productId);
-      if (target) target.qty += factQty;
-      else demoCell(task.toCell).items.push({ productId: task.productId, qty: factQty });
-    }
+    if (task.toCell) demoCell(task.toCell).items.push({ productId: task.productId, qty: factQty });
     Object.assign(task, { status: 'done', confirmedAt: new Date(), factQty });
     demoData.journal.unshift({ ...task });
     saveDemo();
