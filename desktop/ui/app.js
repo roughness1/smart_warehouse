@@ -12,7 +12,7 @@ const saved = savedConnection();
 const state = {
   mode: saved.mode, screen: 'tasks', connection: 'waiting', onlineSettings: saved,
   screens: makeScreens(), selectedCell: null, cellDetail: null,
-  query: '', newTaskId: null, saving: false, catalogs: null,
+  query: '', newTaskId: null, saving: false, catalogs: null, formCells: null,
 };
 
 function makeScreens() {
@@ -25,6 +25,8 @@ const cellAt = address => map().find(cell => cell.address === address);
 const productOf = item => item.product ?? PRODUCTS.find(product => product.id === item.productId)
   ?? { id: item.productId, name: item.productId, unit: '' };
 const cellOrder = (a, b) => a.zone.localeCompare(b.zone) || a.aisle - b.aisle || a.rack - b.rack || a.level - b.level;
+const cellItems = cell => cell?.items ?? [];
+const isOccupied = cell => cellItems(cell).length > 0;
 const errorText = error => error.message || 'Операцию выполнить не удалось.';
 const empty = text => `<div class="card feedback">${escape(text)}</div>`;
 const loading = '<div class="card feedback" role="status">Загрузка…</div>';
@@ -275,58 +277,174 @@ function closeDialog(id) {
 const typeValue = () => $('input[name="op"]:checked')?.value;
 const productValue = () => state.catalogs?.products.find(item => item.id === $('#f-product').value);
 const option = (value, label) => `<option value="${escape(value)}">${escape(label)}</option>`;
+const placeholderOption = text => `<option value="" disabled selected>${escape(text)}</option>`;
 
-function updateForm() {
+const cellProducts = address => cellItems(state.formCells?.find(cell => cell.address === address)).map(productOf);
+const cellStock = (address, productId) => cellItems(state.formCells?.find(cell => cell.address === address))
+  .find(item => item.productId === productId)?.qty ?? 0;
+
+function setNote(text = '') {
+  const note = $('#form-note');
+  note.textContent = text;
+  note.classList.toggle('show', Boolean(text));
+}
+
+function validateQty() {
+  const input = $('#f-qty');
+  const error = $('#f-qty-error');
+  const raw = input.value.trim();
+  const max = input.max ? Number(input.max) : null;
+  const qty = positiveInteger(raw);
+  let text = '';
+  if (raw && qty === null) {
+    text = 'Введите целое число больше нуля.';
+  } else if (raw && max !== null && qty > max) {
+    text = `Доступно только ${max} ${$('#f-unit').textContent} в ячейке ${$('#f-from').value}.`;
+  }
+  error.textContent = text;
+  error.classList.toggle('show', Boolean(text));
+  input.classList.toggle('invalid', Boolean(text));
+  input.setAttribute('aria-invalid', String(Boolean(text)));
+  return !text;
+}
+
+function syncForm({ changed = '' } = {}) {
+  if (!state.catalogs || !state.formCells) return;
   const type = typeValue();
-  $('#f-from').disabled = type === 'place';
-  $('#f-to').disabled = type === 'pick';
-  $('#f-unit').textContent = productValue()?.unit || '—';
+  const fromSelect = $('#f-from');
+  const toSelect = $('#f-to');
+  const productSelect = $('#f-product');
+  const cells = state.formCells;
+  const occupied = cells.filter(isOccupied).sort(cellOrder);
+  const free = cells.filter(cell => !isOccupied(cell)).sort(cellOrder);
+  const previous = { from: fromSelect.value, to: toSelect.value, product: productSelect.value };
+  const noType = 'Сначала выберите вид операции';
+
+  $('#f-from-hint').textContent = !type ? noType
+    : type === 'place' ? 'Для «Размещения» не используется.'
+      : 'Только занятые ячейки. Обязательна для «Отбора» и «Перемещения».';
+  $('#f-to-hint').textContent = !type ? noType
+    : type === 'pick' ? 'Для «Отбора» не используется.'
+      : 'Только свободные ячейки. Обязательна для «Размещения» и «Перемещения».';
+
+  const fromEnabled = type === 'move' || type === 'pick';
+  const fromChoices = fromEnabled ? occupied : [];
+  fromSelect.innerHTML = placeholderOption(!type ? noType
+    : fromEnabled ? (fromChoices.length ? '— выберите занятую ячейку —' : 'Нет занятых ячеек')
+      : 'Не требуется для «Размещения»')
+    + fromChoices.map(cell => option(cell.address, cell.address)).join('');
+  fromSelect.disabled = !fromEnabled || !fromChoices.length;
+  fromSelect.value = fromChoices.some(cell => cell.address === previous.from) ? previous.from : '';
+
+  const fromAddress = fromSelect.value;
+  const toEnabled = type === 'move' || type === 'place';
+  const toChoices = toEnabled ? free.filter(cell => cell.address !== fromAddress) : [];
+  toSelect.innerHTML = placeholderOption(!type ? noType
+    : toEnabled ? (toChoices.length ? '— выберите свободную ячейку —' : 'Нет свободных ячеек')
+      : 'Не требуется для «Отбора»')
+    + toChoices.map(cell => option(cell.address, cell.address)).join('');
+  toSelect.disabled = !toEnabled || !toChoices.length;
+  toSelect.value = toChoices.some(cell => cell.address === previous.to) ? previous.to : '';
+
+  let products = [];
+  let productPrompt;
+  if (!type) {
+    productPrompt = noType;
+  } else if (type === 'place') {
+    products = [...state.catalogs.products].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    productPrompt = '— выберите товар —';
+  } else if (!fromAddress) {
+    productPrompt = '— сначала выберите ячейку отправления —';
+  } else {
+    products = cellProducts(fromAddress).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    productPrompt = products.length ? '— выберите товар —' : 'В ячейке нет доступных товаров';
+  }
+  productSelect.innerHTML = placeholderOption(productPrompt)
+    + products.map(item => option(item.id, `${item.name} (${item.id})`)).join('');
+  productSelect.disabled = !products.length;
+  productSelect.value = products.some(item => item.id === previous.product) ? previous.product : '';
+  if (changed === 'from' && previous.product && !productSelect.value && fromAddress) {
+    const dropped = state.catalogs.products.find(item => item.id === previous.product);
+    setNote(`Товар «${dropped?.name ?? previous.product}» сброшен: его нет в ячейке ${fromAddress}.`);
+  }
+
+  const product = productValue() ?? null;
+  const maxQty = product && fromEnabled && fromAddress ? cellStock(fromAddress, product.id) : null;
+  const qty = $('#f-qty');
+  qty.disabled = !product;
+  if (!product) qty.value = '';
+  if (maxQty === null) qty.removeAttribute('max'); else qty.max = String(maxQty);
+  qty.placeholder = product
+    ? (maxQty === null ? 'Целое положительное число' : `Не больше ${maxQty}`)
+    : 'Сначала выберите товар';
+  $('#f-unit').textContent = product?.unit || '—';
+  const hint = $('#f-qty-hint');
+  hint.hidden = maxQty === null;
+  hint.textContent = maxQty === null ? '' : `Доступно в ${fromAddress}: ${maxQty} ${product.unit}`;
+  validateQty();
+}
+
+function prefillFromCell(address) {
+  const cell = state.formCells?.find(item => item.address === address);
+  if (!cell) return;
+  const type = isOccupied(cell) ? 'move' : 'place';
+  const radio = $(`input[name="op"][value="${type}"]`);
+  if (!radio) return;
+  radio.checked = true;
+  syncForm();
+  if (type === 'move') {
+    $('#f-from').value = address;
+    syncForm();
+    const items = cellItems(cell);
+    if (items.length === 1) {
+      $('#f-product').value = items[0].productId;
+      syncForm();
+    }
+  } else {
+    $('#f-to').value = address;
+    syncForm();
+  }
 }
 
 async function openTask(address) {
   if (state.saving) return;
   const form = $('#modal');
   state.catalogs = null;
+  state.formCells = null;
   dialogError('form');
+  setNote();
   $('#fill-example').hidden = state.mode !== 'demo';
   $('#fill-example').disabled = true;
   $$('input[name="op"]').forEach(radio => { radio.checked = false; });
   $('#f-qty').value = '';
+  $('#f-qty').removeAttribute('max');
+  $('#f-qty').disabled = true;
+  $('#f-qty-error').classList.remove('show');
+  $('#f-qty-error').textContent = '';
+  $('#f-qty-hint').hidden = true;
   $('#f-unit').textContent = '—';
-  $('#f-product').innerHTML = option('', 'Загрузка справочника…');
-  $('#f-from').innerHTML = option('', 'Загрузка адресов…');
-  $('#f-to').innerHTML = option('', 'Загрузка адресов…');
+  $('#f-product').innerHTML = placeholderOption('Загрузка справочника…');
+  $('#f-from').innerHTML = placeholderOption('Загрузка адресов…');
+  $('#f-to').innerHTML = placeholderOption('Загрузка адресов…');
+  $('#f-product').disabled = $('#f-from').disabled = $('#f-to').disabled = true;
   $('#modal-save').disabled = true;
   showDialog('modal', '#modal-close');
   const request = Symbol('catalogs');
   form.catalogRequest = request;
   try {
-    const catalogs = await backend().catalogs();
+    const [catalogs, cells] = await Promise.all([backend().catalogs(), backend().map()]);
     if (form.catalogRequest !== request) return;
     state.catalogs = catalogs;
-    $('#f-product').innerHTML = option('', '— выберите товар —') + catalogs.products.map(product => option(product.id, `${product.name} (${product.id})`)).join('');
-    const cells = [...catalogs.cells].sort(cellOrder);
-    $('#f-from').innerHTML = $('#f-to').innerHTML = option('', '— не выбрана —') + cells.map(cell => option(cell.address, cell.address)).join('');
-    if (address) {
-      const cell = cellAt(address);
-      const items = state.cellDetail?.items ?? cell?.items ?? [];
-      if (items.length) {
-        $('input[name="op"][value="move"]').checked = true;
-        $('#f-from').value = address;
-        if (items.length === 1) $('#f-product').value = items[0].productId;
-      } else {
-        $('input[name="op"][value="place"]').checked = true;
-        $('#f-to').value = address;
-      }
-    }
+    state.formCells = cells;
     if (state.mode === 'live') showConnection('connected');
     $('#fill-example').disabled = false;
     $('#modal-save').disabled = false;
-    updateForm();
+    syncForm();
+    if (address) prefillFromCell(address);
   } catch (error) {
     if (form.catalogRequest !== request) return;
     reportApiError(error);
-    $('#f-product').innerHTML = $('#f-from').innerHTML = $('#f-to').innerHTML = option('', 'Справочник недоступен');
+    $('#f-product').innerHTML = $('#f-from').innerHTML = $('#f-to').innerHTML = placeholderOption('Справочник недоступен');
     dialogError('form', errorText(error));
   }
 }
@@ -338,13 +456,20 @@ function closeTask() {
 }
 
 function fillExample() {
-  $('input[name="op"][value="move"]').checked = true;
-  $('#f-product').value = 'P0002';
-  $('#f-from').value = 'A-1-3';
-  $('#f-to').value = 'A-1-4';
-  $('#f-qty').value = '1';
-  updateForm();
+  if (!state.formCells) return;
+  setNote();
   dialogError('form');
+  $('input[name="op"][value="move"]').checked = true;
+  $('#f-qty').value = '';
+  syncForm();
+  $('#f-from').value = 'A-1-3';
+  syncForm();
+  $('#f-product').value = 'P0002';
+  syncForm();
+  $('#f-to').value = 'A-1-4';
+  syncForm();
+  $('#f-qty').value = '1';
+  validateQty();
 }
 
 function positiveInteger(raw) {
@@ -359,13 +484,16 @@ async function saveTask() {
   const fromCell = type === 'place' ? null : $('#f-from').value || null;
   const toCell = type === 'pick' ? null : $('#f-to').value || null;
   const qty = positiveInteger($('#f-qty').value);
-  const error = !type ? 'Выберите вид операции.' : !product ? 'Выберите товар.'
-    : type !== 'place' && !fromCell ? 'Выберите ячейку отправления.'
-    : type !== 'pick' && !toCell ? 'Выберите ячейку назначения.'
-    : fromCell && fromCell === toCell ? 'Ячейки отправления и назначения должны различаться.'
-    : !qty ? 'Количество должно быть положительным целым числом.' : '';
+  let error = '';
+  if (!type) error = 'Выберите вид операции.';
+  else if (!product) error = 'Выберите товар.';
+  else if (type !== 'place' && !fromCell) error = 'Выберите ячейку отправления.';
+  else if (type !== 'pick' && !toCell) error = 'Выберите ячейку назначения.';
+  else if (fromCell && fromCell === toCell) error = 'Ячейки отправления и назначения должны различаться.';
+  else if (!qty) error = 'Количество должно быть положительным целым числом.';
   dialogError('form', error);
   if (error) return;
+  if (!validateQty()) { $('#f-qty').focus(); return; }
   state.saving = true;
   const formBody = $('#modal .modal-body');
   formBody.inert = true;
@@ -477,7 +605,22 @@ async function init() {
   $('#fill-example').addEventListener('click', fillExample);
   $('#modal-close').addEventListener('click', closeTask);
   $('#modal-cancel').addEventListener('click', closeTask);
-  $$('input[name="op"], #f-product').forEach(input => input.addEventListener('change', updateForm));
+  $$('input[name="op"]').forEach(input => input.addEventListener('change', () => {
+    $('#f-qty').value = '';
+    setNote();
+    dialogError('form');
+    syncForm();
+  }));
+  $('#f-from').addEventListener('change', () => {
+    $('#f-qty').value = '';
+    syncForm({ changed: 'from' });
+  });
+  $('#f-to').addEventListener('change', () => syncForm({ changed: 'to' }));
+  $('#f-product').addEventListener('change', () => {
+    $('#f-qty').value = '';
+    syncForm({ changed: 'product' });
+  });
+  $('#f-qty').addEventListener('input', validateQty);
   $('#f-qty').addEventListener('keydown', event => { if (event.key === 'Enter') void saveTask(); });
   $('#confirmation-form').addEventListener('submit', confirmDemo);
   $('#confirmation-close').addEventListener('click', () => closeDialog('confirmation-modal'));
