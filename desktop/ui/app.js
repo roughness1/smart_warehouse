@@ -1,5 +1,5 @@
 import { PRODUCTS } from './demo-data.js';
-import { connect, destinationReserved, reservedStock, savedConnection, warehouse } from './warehouse.js';
+import { connect, destinationAvailability, reservedStock, savedConnection, warehouse } from './warehouse.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => document.querySelectorAll(selector);
@@ -333,8 +333,6 @@ function syncForm({ changed = '' } = {}) {
   const productSelect = $('#f-product');
   const cells = state.formCells;
   const occupied = cells.filter(cell => cellProducts(cell).length).sort(cellOrder);
-  const free = cells.filter(cell => !isOccupied(cell) && cell.capacityUnits !== 0
-    && !destinationReserved(state.formTasks, cell.address)).sort(cellOrder);
   const previous = { from: fromSelect.value, to: toSelect.value, product: productSelect.value };
   const noType = 'Сначала выберите вид операции';
   if (changed) setNote();
@@ -342,7 +340,7 @@ function syncForm({ changed = '' } = {}) {
   $('#f-from-field').hidden = type === 'place';
   $('#f-to-field').hidden = type === 'pick';
   $('#f-from-hint').textContent = type ? 'Ячейки с доступным остатком.' : noType;
-  $('#f-to-hint').textContent = type ? 'Только пустые ячейки без назначенного задания.' : noType;
+  $('#f-to-hint').textContent = type ? 'Пустые ячейки и ячейки с этим товаром. Место указано с учётом резервов.' : noType;
 
   const fromEnabled = type === 'move' || type === 'pick';
   const fromChoices = fromEnabled ? occupied : [];
@@ -380,17 +378,21 @@ function syncForm({ changed = '' } = {}) {
 
   const product = productValue() ?? null;
   const toEnabled = type === 'move' || type === 'place';
-  const toChoices = toEnabled && product ? free : [];
+  const toChoices = toEnabled && product ? cells.filter(cell => cell.address !== fromAddress).sort(cellOrder)
+    .map(cell => ({ cell, ...destinationAvailability(cell, product.id, state.formTasks) }))
+    .filter(({ conflict, quantity }) => !conflict && (quantity === null || quantity > 0)) : [];
   toSelect.innerHTML = placeholderOption(!type ? noType : !product ? 'Сначала выберите товар'
-    : toChoices.length ? '— выберите свободную ячейку —' : 'Нет свободных ячеек')
-    + toChoices.map(cell => option(cell.address, cell.address)).join('');
+    : toChoices.length ? '— выберите ячейку —' : 'Нет подходящих ячеек')
+    + toChoices.map(({ cell, quantity }) => option(cell.address, [cell.address,
+      isOccupied(cell) ? 'пополнение' : '', quantity === null ? '' : `${quantity} ${product.unit}`,
+    ].filter(Boolean).join(' · '))).join('');
   toSelect.disabled = !toChoices.length;
-  toSelect.value = toChoices.some(cell => cell.address === previous.to) ? previous.to : '';
+  toSelect.value = toChoices.some(({ cell }) => cell.address === previous.to) ? previous.to : '';
 
   const sourceItem = cellItems(formCell(fromAddress)).find(item => item.productId === product?.id);
   const sourceLimit = sourceItem ? availableStock(fromAddress, sourceItem) : null;
-  const destination = formCell(toSelect.value);
-  const targetLimit = destination?.capacityUnits ?? null;
+  const destination = toChoices.find(({ cell }) => cell.address === toSelect.value);
+  const targetLimit = destination?.quantity ?? null;
   const maxQty = sourceLimit === null ? targetLimit : targetLimit === null ? sourceLimit : Math.min(sourceLimit, targetLimit);
   const qty = $('#f-qty');
   qty.disabled = !product || (toEnabled && !destination);
@@ -405,7 +407,7 @@ function syncForm({ changed = '' } = {}) {
   hint.hidden = maxQty === null;
   hint.textContent = [
     sourceLimit === null ? '' : `Доступно в ${fromAddress}: ${sourceLimit} ${product.unit}`,
-    targetLimit === null ? '' : `Вместимость ${destination.address}: ${targetLimit} ${product.unit}`,
+    targetLimit === null ? '' : `Место в ${destination.cell.address} с учётом резервов: ${targetLimit} ${product.unit}`,
   ].filter(Boolean).join(' · ');
   validateQty();
 }

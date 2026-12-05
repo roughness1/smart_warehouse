@@ -158,7 +158,16 @@ export function reservedStock(tasks, address, productId) {
     ? sum + task.qty : sum, 0);
 }
 
-export const destinationReserved = (tasks, address) => tasks.some(task => task.status === 'open' && task.toCell === address);
+export function destinationAvailability(cell, productId, tasks = []) {
+  if (cell.items.some(item => item.qty > 0 && item.productId !== productId)) return { conflict: 'stock' };
+  const incoming = tasks.filter(task => task.status === 'open' && task.toCell === cell.address);
+  if (incoming.some(task => task.productId !== productId)) return { conflict: 'reservation' };
+
+  const stock = cell.items.reduce((total, item) => total + Math.max(0, Number(item.qty)), 0);
+  const reserved = incoming.reduce((total, task) => total + Number(task.qty), 0);
+  const capacity = cell.capacityUnits;
+  return { quantity: Number.isFinite(capacity) ? Math.max(0, capacity - stock - reserved) : null };
+}
 
 function checkDemoStock(address, productId, qty, reserved = 0) {
   if (!address) return;
@@ -169,12 +178,15 @@ function checkDemoStock(address, productId, qty, reserved = 0) {
   }
 }
 
-function checkDemoDestination(address, qty) {
+function checkDemoDestination(address, productId, qty, tasks) {
   if (!address) return;
-  const cell = demoCell(address);
-  const capacity = cell.capacityUnits ?? demoCapacity;
-  if (qty > capacity) throw new Error(`В ячейку ${address} помещается до ${capacity} учётных единиц.`);
-  if (cell.items.length) throw new Error(`Ячейка ${address} занята.`);
+  const cell = { capacityUnits: demoCapacity, ...demoCell(address) };
+  const { conflict, quantity } = destinationAvailability(cell, productId, tasks);
+  if (conflict === 'stock') throw new Error(`В ячейке ${address} есть другой товар.`);
+  if (conflict === 'reservation') throw new Error(`Ячейка ${address} зарезервирована для другого товара.`);
+  if (quantity !== null && qty > quantity) {
+    throw new Error(`В ячейке ${address} доступно для размещения ${quantity} учётных единиц.`);
+  }
 }
 
 const demo = {
@@ -185,10 +197,7 @@ const demo = {
   async catalogs() { return { products: PRODUCTS, cells: demoData.cells }; },
   async create(data) {
     checkDemoStock(data.fromCell, data.productId, data.qty, reservedStock(demoData.tasks, data.fromCell, data.productId));
-    checkDemoDestination(data.toCell, data.qty);
-    if (data.toCell && destinationReserved(demoData.tasks, data.toCell)) {
-      throw new Error(`Ячейка ${data.toCell} уже назначена другому открытому заданию.`);
-    }
+    checkDemoDestination(data.toCell, data.productId, data.qty, demoData.tasks);
     const id = Math.max(0, ...demoData.tasks.map(item => Number(item.id))) + 1;
     const unit = demoProduct(data.productId).unit;
     demoData.tasks.unshift({ ...data, id, unit, status: 'open' });
@@ -206,7 +215,7 @@ const demo = {
     if (!task || task.status !== 'open') throw new Error('Это задание уже завершено или отсутствует.');
     if (factQty > task.qty) throw new Error(`Факт не может превышать план: ${task.qty} ${task.unit}.`);
     checkDemoStock(task.fromCell, task.productId, factQty);
-    checkDemoDestination(task.toCell, factQty);
+    checkDemoDestination(task.toCell, task.productId, factQty);
     if (task.fromCell) {
       const source = demoStock(task.fromCell, task.productId);
       source.qty -= factQty;
@@ -215,7 +224,11 @@ const demo = {
         cell.items = cell.items.filter(item => item !== source);
       }
     }
-    if (task.toCell) demoCell(task.toCell).items.push({ productId: task.productId, qty: factQty });
+    if (task.toCell) {
+      const target = demoStock(task.toCell, task.productId);
+      if (target) target.qty += factQty;
+      else demoCell(task.toCell).items.push({ productId: task.productId, qty: factQty });
+    }
     Object.assign(task, { status: 'done', confirmedAt: new Date(), factQty });
     demoData.journal.unshift({ ...task });
     saveDemo();
