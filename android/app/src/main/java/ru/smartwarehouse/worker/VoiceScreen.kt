@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,7 +48,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.launch
+import org.json.JSONException
 
 private const val examplePhrase = "Остатки в ячейке А один один"
 private const val noSpeechResult = "Фраза не получена. Попробуйте ещё раз или введите адрес."
@@ -61,7 +65,12 @@ private enum class RecognitionState(val status: String?) {
 }
 
 @Composable
-internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Unit) {
+internal fun VoiceScreen(
+    getCellStock: suspend (String) -> CellStock?,
+    onBack: () -> Unit,
+    demoMode: Boolean,
+) {
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     val fetchCellStock by rememberUpdatedState(getCellStock)
@@ -73,6 +82,7 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
     var speechReady by remember { mutableStateOf(false) }
     var speechNotice by remember { mutableStateOf<String?>(null) }
     var pendingSpeech by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         val mainHandler = Handler(Looper.getMainLooper())
@@ -114,19 +124,7 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
         pendingSpeech = message
     }
 
-    fun checkQuery(query: CellQuery) {
-        val address = when (query) {
-            is CellQuery.Address -> query.value
-            CellQuery.MissingAddress -> return answer("Укажите адрес ячейки. Например, А один один.")
-            CellQuery.InvalidAddress -> return answer(
-                "Некорректный адрес ячейки. Назовите зону и два числа, например А один один.",
-            )
-            CellQuery.Unrecognized -> return answer(
-                "Команда не распознана. Скажите «$examplePhrase» или введите A-1-1.",
-            )
-        }
-
-        val stock = fetchCellStock(address)
+    fun showStock(address: String, stock: CellStock?) {
         val spokenAddress = address.replace('-', ' ').replace('A', 'А').replace('B', 'Б')
         val message = when {
             stock == null -> "Ячейка не найдена. Проверьте адрес."
@@ -151,6 +149,37 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
             }
             result = "${stock.address}\n$items"
             pendingSpeech = "Ячейка $spokenAddress. $spokenItems"
+        }
+    }
+
+    fun checkQuery(query: CellQuery) {
+        if (isLoading) return
+
+        val address = when (query) {
+            is CellQuery.Address -> query.value
+            CellQuery.MissingAddress -> return answer("Укажите адрес ячейки. Например, А один один.")
+            CellQuery.InvalidAddress -> return answer(
+                "Некорректный адрес ячейки. Назовите зону и два числа, например А один один.",
+            )
+            CellQuery.Unrecognized -> return answer(
+                "Команда не распознана. Скажите «$examplePhrase» или введите A-1-1.",
+            )
+        }
+
+        pendingSpeech = null
+        speechEngine?.stop()
+        result = ""
+        isLoading = true
+        scope.launch {
+            try {
+                showStock(address, fetchCellStock(address))
+            } catch (error: IOException) {
+                result = "$address\nНе удалось загрузить остатки. ${error.message.orEmpty()}"
+            } catch (_: JSONException) {
+                result = "$address\n1С вернула остатки в неожиданном формате."
+            } finally {
+                isLoading = false
+            }
         }
     }
 
@@ -223,6 +252,8 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
     }
 
     fun startListening() {
+        if (isLoading) return
+
         val recognizer = speechRecognizer ?: return
         pendingSpeech = null
         speechEngine?.stop()
@@ -264,7 +295,10 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
     ) {
         TextButton(onClick = onBack) { Text("К списку") }
         Text("Голосовой запрос", style = MaterialTheme.typography.headlineSmall)
-        Text("Тестовые остатки", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = if (demoMode) "Тестовые остатки" else "Остатки из 1С",
+            style = MaterialTheme.typography.labelLarge,
+        )
 
         OutlinedTextField(
             value = phrase,
@@ -290,7 +324,7 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
                     else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
-            enabled = recognitionState != RecognitionState.Processing,
+            enabled = !isLoading && recognitionState != RecognitionState.Processing,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (recognitionState == RecognitionState.Listening) "Остановить" else "Микрофон")
@@ -301,12 +335,13 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
 
         OutlinedButton(
             onClick = { checkQuery(parseCellQuery(phrase)) },
-            enabled = recognitionState == RecognitionState.Idle,
+            enabled = !isLoading && recognitionState == RecognitionState.Idle,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Проверить текст")
         }
 
+        if (isLoading) Text("Загружаем остатки…")
         if (result.isNotEmpty()) Text(result)
         speechNotice?.let { Text(it) }
     }

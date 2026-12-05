@@ -31,18 +31,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import java.io.IOException
+import org.json.JSONException
+
+private const val WAREHOUSE_API_URL = "http://25.8.56.159:8080/wms/hs/api"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val initialTasks = readDemoTasks(assets)
+        val api = WAREHOUSE_API_URL.takeIf { it.isNotBlank() }?.let { WarehouseApi(it) }
+        val initialTasks = if (api == null) readDemoTasks(assets) else emptyList()
 
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    WarehouseApp(initialTasks)
+                    WarehouseApp(initialTasks, api)
                 }
             }
         }
@@ -50,7 +57,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
+private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) {
     var tasks by remember { mutableStateOf(initialTasks) }
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -58,6 +65,27 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
     val taskScroll = rememberScrollState()
 
     val selectedTask = tasks.firstOrNull { it.id == selectedTaskId }
+
+    var isLoading by remember { mutableStateOf(api != null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableStateOf(0) }
+
+    LaunchedEffect(api, refreshKey) {
+        if (api == null) return@LaunchedEffect
+
+        isLoading = true
+        loadError = null
+
+        try {
+            tasks = api.getTasks()
+        } catch (error: IOException) {
+            loadError = "Не удалось загрузить задания. ${error.message.orEmpty()}"
+        } catch (_: JSONException) {
+            loadError = "1С вернула задания в неожиданном формате."
+        } finally {
+            isLoading = false
+        }
+    }
 
     BackHandler(enabled = showVoiceScreen || selectedTask != null) {
         if (showVoiceScreen) {
@@ -68,7 +96,13 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
     }
 
     if (showVoiceScreen) {
-        VoiceScreen(getCellStock = ::getCellStock, onBack = { showVoiceScreen = false })
+        VoiceScreen(
+            getCellStock = { address ->
+                if (api == null) getCellStock(address) else api.getCellStock(address)
+            },
+            onBack = { showVoiceScreen = false },
+            demoMode = api == null,
+        )
         return
     }
 
@@ -81,7 +115,7 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Тестовые данные", style = MaterialTheme.typography.labelLarge)
+        Text(if (api == null) "Тестовые данные" else "Задания из 1С", style = MaterialTheme.typography.labelLarge)
 
         if (selectedTask == null) {
             Text("Открытые задания", style = MaterialTheme.typography.headlineSmall)
@@ -93,8 +127,21 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
             }
             confirmation?.let { Text(it) }
 
+            if (api != null) {
+                OutlinedButton(
+                    onClick = { refreshKey++ },
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Обновить задания")
+                }
+            }
+
+            if (isLoading) Text("Загружаем задания…")
+            loadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
             val openTasks = tasks.filter { it.status == "open" }
-            if (openTasks.isEmpty()) {
+            if (!isLoading && loadError == null && openTasks.isEmpty()) {
                 Text("Открытых заданий нет")
             }
 
@@ -133,6 +180,7 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>) {
                         "${selectedTask.id} подтверждено: $actualQuantity ${selectedTask.unit}"
                     selectedTaskId = null
                 },
+                demoMode = api == null
             )
         }
     }
@@ -143,6 +191,7 @@ private fun TaskDetails(
     task: WarehouseTask,
     onBack: () -> Unit,
     onConfirm: (Int) -> Unit,
+    demoMode: Boolean
 ) {
     var quantityInput by remember(task.id) { mutableStateOf("") }
     var showError by remember(task.id) { mutableStateOf(false) }
@@ -158,6 +207,11 @@ private fun TaskDetails(
     Text(task.itemName)
     TaskAddresses(task)
     Text("По плану: ${task.quantity} ${task.unit}")
+
+    if (!demoMode) {
+        Text("Просмотр задания из 1С")
+        return
+    }
 
     OutlinedTextField(
         value = quantityInput,

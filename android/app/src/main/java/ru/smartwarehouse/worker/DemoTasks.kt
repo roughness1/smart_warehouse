@@ -29,6 +29,10 @@ fun readDemoTasks(assets: AssetManager): List<WarehouseTask> {
         .bufferedReader(Charsets.UTF_8)
         .use { reader -> reader.readText() }
 
+    return parseTasks(json)
+}
+
+internal fun parseTasks(json: String): List<WarehouseTask> {
     val records = JSONArray(json)
 
     return List(records.length()) { index ->
