@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,20 +45,38 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.isActive
 
-private const val WAREHOUSE_API_URL = "http://25.8.56.159:8080/wms/hs/api"
-
 class MainActivity : ComponentActivity() {
+    private val connection by viewModels<ConnectionViewModel>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val api = WAREHOUSE_API_URL.takeIf { it.isNotBlank() }?.let { WarehouseApi(it) }
-        val initialTasks = if (api == null) readDemoTasks(assets) else emptyList()
-
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    WarehouseApp(initialTasks, api)
+                    val settings = connection.settings
+                    val api = remember(settings) {
+                        if (settings.useServer) WarehouseApi(settings) else null
+                    }
+                    val initialTasks = remember(api) {
+                        if (api == null) readDemoTasks(assets) else emptyList()
+                    }
+                    var showConnection by rememberSaveable { mutableStateOf(false) }
+
+                    key(settings) {
+                        WarehouseApp(initialTasks, api, onOpenConnection = { showConnection = true })
+                    }
+                    if (showConnection) {
+                        ConnectionDialog(
+                            settings = settings,
+                            onDismiss = { showConnection = false },
+                            onApply = {
+                                connection.save(it)
+                                showConnection = false
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -64,7 +84,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) {
+private fun WarehouseApp(
+    initialTasks: List<WarehouseTask>,
+    api: WarehouseApi?,
+    onOpenConnection: () -> Unit,
+) {
     var tasks by remember { mutableStateOf(initialTasks) }
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -136,9 +160,17 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (api == null) "Тестовые данные" else "Задания из 1С", style = MaterialTheme.typography.labelLarge)
-
         if (selectedTask == null) {
+            TextButton(onClick = onOpenConnection) {
+                Text(
+                    when {
+                        api == null -> "Деморежим"
+                        isLoading -> "Подключение…"
+                        loadError != null -> "Ошибка связи с 1С"
+                        else -> "1С · Онлайн"
+                    },
+                )
+            }
             Text("Открытые задания", style = MaterialTheme.typography.headlineSmall)
             Button(
                 onClick = { showVoiceScreen = true },
@@ -186,6 +218,7 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
                 }
             }
         } else {
+            Text(if (api == null) "Тестовые данные" else "Задания из 1С", style = MaterialTheme.typography.labelLarge)
             TaskDetails(
                 task = selectedTask,
                 onBack = { selectedTaskId = null },
