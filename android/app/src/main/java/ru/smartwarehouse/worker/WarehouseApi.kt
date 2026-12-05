@@ -4,12 +4,17 @@ import android.net.Uri
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal class WarehouseApi(baseUrl: String) {
-    private val baseUrl = baseUrl.trim().trimEnd('/')
+internal class WarehouseApi(settings: ConnectionSettings) {
+    private val baseUrl = settings.baseUrl
+    private val authorization = settings.username.takeIf { it.isNotEmpty() }?.let { username ->
+        val credentials = "$username:${settings.password}".toByteArray(Charsets.UTF_8)
+        "Basic ${Base64.getEncoder().encodeToString(credentials)}"
+    }
 
     suspend fun getTasks(): List<WarehouseTask> =
         parseTasks(get("tasks"))
@@ -83,10 +88,11 @@ internal class WarehouseApi(baseUrl: String) {
             connection.requestMethod = method
             connection.connectTimeout = 5_000
             connection.readTimeout = 7_000
+            connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
+            authorization?.let { connection.setRequestProperty("Authorization", it) }
 
             if (body != null) {
-                connection.instanceFollowRedirects = false
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 connection.outputStream.use { stream ->
@@ -98,7 +104,7 @@ internal class WarehouseApi(baseUrl: String) {
             if (status !in 200..299) {
                 val errorBody = connection.errorStream
                     ?.bufferedReader(Charsets.UTF_8)
-                    ?.use { it.readText() }
+                    ?.use { it.readText().removePrefix("\uFEFF") }
 
                 val errorJson = errorBody?.let {
                     runCatching { JSONObject(it) }.getOrNull()
@@ -107,11 +113,16 @@ internal class WarehouseApi(baseUrl: String) {
                 throw WarehouseHttpException(
                     status = status,
                     code = errorJson?.optString("code")?.takeIf { it.isNotBlank() },
-                    serverMessage = errorJson?.optString("message")?.takeIf { it.isNotBlank() },
+                    serverMessage = errorJson?.optString("message")?.takeIf { it.isNotBlank() }
+                        ?: when (status) {
+                            401 -> "Проверь логин и пароль 1С в настройках подключения."
+                            403 -> "У пользователя 1С нет доступа к этой операции."
+                            else -> null
+                        },
                 )
             }
 
-            connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().removePrefix("\uFEFF") }
         } finally {
             connection.disconnect()
         }
@@ -127,4 +138,4 @@ internal class WarehouseHttpException(
     val status: Int,
     val code: String?,
     val serverMessage: String?,
-) : IOException("HTTP $status${code?.let { " ($it)" }.orEmpty()}")
+) : IOException(serverMessage ?: "HTTP $status${code?.let { " ($it)" }.orEmpty()}")
