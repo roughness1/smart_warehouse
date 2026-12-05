@@ -1,0 +1,207 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Form xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcssch="http://v8.1c.ru/8.1/data-composition-system/schema" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.21">
+	<AutoCommandBar name="КоманднаяПанель" id="-1">
+		<ChildItems>
+			<Button name="КнопкаСоздатьЗадание" id="8">
+				<Type>CommandBarButton</Type>
+				<CommandName>Form.Command.СоздатьЗадание</CommandName>
+				<ExtendedTooltip name="КнопкаСоздатьЗаданиеРасширеннаяПодсказка" id="10"/>
+			</Button>
+			<Button name="КнопкаОбновить" id="9">
+				<Type>CommandBarButton</Type>
+				<CommandName>Form.Command.Обновить</CommandName>
+				<ExtendedTooltip name="КнопкаОбновитьРасширеннаяПодсказка" id="11"/>
+			</Button>
+		</ChildItems>
+	</AutoCommandBar>
+	<Events>
+		<Event name="OnCreateAtServer">ПриСозданииНаСервере</Event>
+	</Events>
+	<ChildItems>
+		<Table name="СписокЗаданий" id="1">
+			<Representation>List</Representation>
+			<CommandBarLocation>None</CommandBarLocation>
+			<ReadOnly>true</ReadOnly>
+			<DataPath>СписокЗаданий</DataPath>
+			<RowFilter xsi:nil="true"/>
+			<ContextMenu name="СписокЗаданийКонтекстноеМеню" id="12"/>
+			<AutoCommandBar name="СписокЗаданийКоманднаяПанель" id="13"/>
+			<ExtendedTooltip name="СписокЗаданийРасширеннаяПодсказка" id="14"/>
+			<SearchStringAddition name="СписокЗаданийСтрокаПоиска" id="15">
+				<AdditionSource>
+					<Item>СписокЗаданий</Item>
+					<Type>SearchStringRepresentation</Type>
+				</AdditionSource>
+				<ContextMenu name="СписокЗаданийСтрокаПоискаКонтекстноеМеню" id="16"/>
+				<ExtendedTooltip name="СписокЗаданийСтрокаПоискаРасширеннаяПодсказка" id="17"/>
+			</SearchStringAddition>
+			<ViewStatusAddition name="СписокЗаданийСостояниеПросмотра" id="18">
+				<AdditionSource>
+					<Item>СписокЗаданий</Item>
+					<Type>ViewStatusRepresentation</Type>
+				</AdditionSource>
+				<ContextMenu name="СписокЗаданийСостояниеПросмотраКонтекстноеМеню" id="19"/>
+				<ExtendedTooltip name="СписокЗаданийСостояниеПросмотраРасширеннаяПодсказка" id="20"/>
+			</ViewStatusAddition>
+			<SearchControlAddition name="СписокЗаданийУправлениеПоиском" id="21">
+				<AdditionSource>
+					<Item>СписокЗаданий</Item>
+					<Type>SearchControl</Type>
+				</AdditionSource>
+				<ContextMenu name="СписокЗаданийУправлениеПоискомКонтекстноеМеню" id="22"/>
+				<ExtendedTooltip name="СписокЗаданийУправлениеПоискомРасширеннаяПодсказка" id="23"/>
+			</SearchControlAddition>
+			<ChildItems>
+				<LabelField name="ВидОперации" id="2">
+					<DataPath>СписокЗаданий.ВидОперации</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Вид операции</v8:content>
+						</v8:item>
+					</Title>
+					<ContextMenu name="ВидОперацииКонтекстноеМеню" id="24"/>
+					<ExtendedTooltip name="ВидОперацииРасширеннаяПодсказка" id="25"/>
+				</LabelField>
+				<LabelField name="Товар" id="3">
+					<DataPath>СписокЗаданий.Товар</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Товар</v8:content>
+						</v8:item>
+					</Title>
+					<ContextMenu name="ТоварКонтекстноеМеню" id="27"/>
+					<ExtendedTooltip name="ТоварРасширеннаяПодсказка" id="28"/>
+				</LabelField>
+				<LabelField name="ЯчейкаОтправления" id="4">
+					<DataPath>СписокЗаданий.ЯчейкаОтправления</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Ячейка отправления</v8:content>
+						</v8:item>
+					</Title>
+					<ContextMenu name="ЯчейкаОтправленияКонтекстноеМеню" id="30"/>
+					<ExtendedTooltip name="ЯчейкаОтправленияРасширеннаяПодсказка" id="31"/>
+				</LabelField>
+				<LabelField name="ЯчейкаНазначения" id="5">
+					<DataPath>СписокЗаданий.ЯчейкаНазначения</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Ячейка назначения</v8:content>
+						</v8:item>
+					</Title>
+					<ContextMenu name="ЯчейкаНазначенияКонтекстноеМеню" id="33"/>
+					<ExtendedTooltip name="ЯчейкаНазначенияРасширеннаяПодсказка" id="34"/>
+				</LabelField>
+				<LabelField name="ПлановоеКоличество" id="6">
+					<DataPath>СписокЗаданий.ПлановоеКоличество</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Плановое количество</v8:content>
+						</v8:item>
+					</Title>
+					<ContextMenu name="ПлановоеКоличествоКонтекстноеМеню" id="36"/>
+					<ExtendedTooltip name="ПлановоеКоличествоРасширеннаяПодсказка" id="37"/>
+				</LabelField>
+				<LabelField name="Статус" id="7">
+					<DataPath>СписокЗаданий.Статус</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Статус</v8:content>
+						</v8:item>
+					</Title>
+					<ContextMenu name="СтатусКонтекстноеМеню" id="39"/>
+					<ExtendedTooltip name="СтатусРасширеннаяПодсказка" id="40"/>
+				</LabelField>
+			</ChildItems>
+		</Table>
+	</ChildItems>
+	<Attributes>
+		<Attribute name="СписокЗаданий" id="1">
+			<Type>
+				<v8:Type>v8:ValueTable</v8:Type>
+			</Type>
+			<Columns>
+				<Column name="ВидОперации" id="1">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="Товар" id="2">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="ЯчейкаОтправления" id="3">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="ЯчейкаНазначения" id="4">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="ПлановоеКоличество" id="5">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="Статус" id="6">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+			</Columns>
+		</Attribute>
+	</Attributes>
+	<Commands>
+		<Command name="СоздатьЗадание" id="1">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Создать задание</v8:content>
+				</v8:item>
+			</Title>
+			<Action>СоздатьЗадание</Action>
+		</Command>
+		<Command name="Обновить" id="2">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Обновить</v8:content>
+				</v8:item>
+			</Title>
+			<Action>Обновить</Action>
+		</Command>
+	</Commands>
+</Form>

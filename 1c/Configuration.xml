@@ -264,9 +264,15 @@
 		</Properties>
 		<ChildObjects>
 			<Language>Русский</Language>
+			<Subsystem>Склад</Subsystem>
 			<CommonModule>СкладскойУчет</CommonModule>
 			<CommonModule>ДанныеДемо</CommonModule>
 			<HTTPService>СкладAPI</HTTPService>
+			<CommonCommand>СкладскиеЗадания</CommonCommand>
+			<CommonCommand>КартаСклада</CommonCommand>
+			<CommonForm>СкладскиеЗадания</CommonForm>
+			<CommonForm>СозданиеСкладскогоЗадания</CommonForm>
+			<CommonForm>КартаСклада</CommonForm>
 			<Catalog>Товары</Catalog>
 			<Catalog>Ячейки</Catalog>
 			<Document>СкладскоеЗадание</Document>

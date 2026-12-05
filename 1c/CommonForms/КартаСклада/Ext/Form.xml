@@ -1,0 +1,378 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Form xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcssch="http://v8.1c.ru/8.1/data-composition-system/schema" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.21">
+	<AutoCommandBar name="КоманднаяПанель" id="-1">
+		<ChildItems>
+			<Button name="КнопкаОбновить" id="1">
+				<Type>CommandBarButton</Type>
+				<CommandName>Form.Command.Обновить</CommandName>
+				<ExtendedTooltip name="КнопкаОбновитьРасширеннаяПодсказка" id="20"/>
+			</Button>
+		</ChildItems>
+	</AutoCommandBar>
+	<Events>
+		<Event name="OnCreateAtServer">ПриСозданииНаСервере</Event>
+	</Events>
+	<ChildItems>
+		<UsualGroup name="ПоискТовара" id="2">
+			<Group>Horizontal</Group>
+			<ShowTitle>false</ShowTitle>
+			<ExtendedTooltip name="ПоискТовараРасширеннаяПодсказка" id="21"/>
+			<ChildItems>
+				<InputField name="НазваниеТовара" id="3">
+					<DataPath>НазваниеТовара</DataPath>
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Название товара</v8:content>
+						</v8:item>
+					</Title>
+					<Width>32</Width>
+					<ContextMenu name="НазваниеТовараКонтекстноеМеню" id="22"/>
+					<ExtendedTooltip name="НазваниеТовараРасширеннаяПодсказка" id="23"/>
+				</InputField>
+				<Button name="КнопкаНайти" id="4">
+					<Type>UsualButton</Type>
+					<DefaultButton>true</DefaultButton>
+					<CommandName>Form.Command.Найти</CommandName>
+					<ButtonImportance>Main</ButtonImportance>
+					<ExtendedTooltip name="КнопкаНайтиРасширеннаяПодсказка" id="25"/>
+				</Button>
+			</ChildItems>
+		</UsualGroup>
+		<SpreadSheetDocumentField name="Карта" id="5">
+			<DataPath>Карта</DataPath>
+			<TitleLocation>None</TitleLocation>
+			<Height>11</Height>
+			<VerticalStretch>false</VerticalStretch>
+			<ContextMenu name="КартаКонтекстноеМеню" id="26"/>
+			<ExtendedTooltip name="КартаРасширеннаяПодсказка" id="27"/>
+			<Events>
+				<Event name="DetailProcessing">КартаОбработкаРасшифровки</Event>
+			</Events>
+		</SpreadSheetDocumentField>
+		<UsualGroup name="ДанныеОстатков" id="6">
+			<Group>Horizontal</Group>
+			<ShowTitle>false</ShowTitle>
+			<ExtendedTooltip name="ДанныеОстатковРасширеннаяПодсказка" id="29"/>
+			<ChildItems>
+				<UsualGroup name="ДанныеЯчейки" id="7">
+					<Group>Vertical</Group>
+					<ShowTitle>false</ShowTitle>
+					<ExtendedTooltip name="ДанныеЯчейкиРасширеннаяПодсказка" id="30"/>
+					<ChildItems>
+						<LabelField name="СостояниеЯчейки" id="8">
+							<DataPath>СостояниеЯчейки</DataPath>
+							<TitleLocation>None</TitleLocation>
+							<ContextMenu name="СостояниеЯчейкиКонтекстноеМеню" id="31"/>
+							<ExtendedTooltip name="СостояниеЯчейкиРасширеннаяПодсказка" id="32"/>
+						</LabelField>
+						<Table name="СодержимоеЯчейки" id="9">
+							<Representation>List</Representation>
+							<CommandBarLocation>None</CommandBarLocation>
+							<ReadOnly>true</ReadOnly>
+							<Height>4</Height>
+							<DataPath>СодержимоеЯчейки</DataPath>
+							<RowFilter xsi:nil="true"/>
+							<ContextMenu name="СодержимоеЯчейкиКонтекстноеМеню" id="34"/>
+							<AutoCommandBar name="СодержимоеЯчейкиКоманднаяПанель" id="35"/>
+							<ExtendedTooltip name="СодержимоеЯчейкиРасширеннаяПодсказка" id="36"/>
+							<SearchStringAddition name="СодержимоеЯчейкиСтрокаПоиска" id="37">
+								<AdditionSource>
+									<Item>СодержимоеЯчейки</Item>
+									<Type>SearchStringRepresentation</Type>
+								</AdditionSource>
+								<ContextMenu name="СодержимоеЯчейкиСтрокаПоискаКонтекстноеМеню" id="38"/>
+								<ExtendedTooltip name="СодержимоеЯчейкиСтрокаПоискаРасширеннаяПодсказка" id="39"/>
+							</SearchStringAddition>
+							<ViewStatusAddition name="СодержимоеЯчейкиСостояниеПросмотра" id="40">
+								<AdditionSource>
+									<Item>СодержимоеЯчейки</Item>
+									<Type>ViewStatusRepresentation</Type>
+								</AdditionSource>
+								<ContextMenu name="СодержимоеЯчейкиСостояниеПросмотраКонтекстноеМеню" id="41"/>
+								<ExtendedTooltip name="СодержимоеЯчейкиСостояниеПросмотраРасширеннаяПодсказка" id="42"/>
+							</ViewStatusAddition>
+							<SearchControlAddition name="СодержимоеЯчейкиУправлениеПоиском" id="43">
+								<AdditionSource>
+									<Item>СодержимоеЯчейки</Item>
+									<Type>SearchControl</Type>
+								</AdditionSource>
+								<ContextMenu name="СодержимоеЯчейкиУправлениеПоискомКонтекстноеМеню" id="44"/>
+								<ExtendedTooltip name="СодержимоеЯчейкиУправлениеПоискомРасширеннаяПодсказка" id="45"/>
+							</SearchControlAddition>
+							<ChildItems>
+								<LabelField name="СодержимоеЯчейкиТовар" id="10">
+									<DataPath>СодержимоеЯчейки.Товар</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Товар</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="СодержимоеЯчейкиТоварКонтекстноеМеню" id="46"/>
+									<ExtendedTooltip name="СодержимоеЯчейкиТоварРасширеннаяПодсказка" id="47"/>
+								</LabelField>
+								<LabelField name="СодержимоеЯчейкиКодТовара" id="11">
+									<DataPath>СодержимоеЯчейки.КодТовара</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Код товара</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="СодержимоеЯчейкиКодТовараКонтекстноеМеню" id="49"/>
+									<ExtendedTooltip name="СодержимоеЯчейкиКодТовараРасширеннаяПодсказка" id="50"/>
+								</LabelField>
+								<LabelField name="СодержимоеЯчейкиКоличество" id="12">
+									<DataPath>СодержимоеЯчейки.Количество</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Количество</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="СодержимоеЯчейкиКоличествоКонтекстноеМеню" id="52"/>
+									<ExtendedTooltip name="СодержимоеЯчейкиКоличествоРасширеннаяПодсказка" id="53"/>
+								</LabelField>
+							</ChildItems>
+						</Table>
+					</ChildItems>
+				</UsualGroup>
+				<UsualGroup name="НайденныеОстатки" id="13">
+					<Group>Vertical</Group>
+					<ShowTitle>false</ShowTitle>
+					<ExtendedTooltip name="НайденныеОстаткиРасширеннаяПодсказка" id="63"/>
+					<ChildItems>
+						<LabelField name="РезультатПоиска" id="14">
+							<DataPath>РезультатПоиска</DataPath>
+							<TitleLocation>None</TitleLocation>
+							<ContextMenu name="РезультатПоискаКонтекстноеМеню" id="64"/>
+							<ExtendedTooltip name="РезультатПоискаРасширеннаяПодсказка" id="65"/>
+						</LabelField>
+						<Table name="ОстаткиПоАдресам" id="15">
+							<Representation>List</Representation>
+							<CommandBarLocation>None</CommandBarLocation>
+							<ReadOnly>true</ReadOnly>
+							<Height>4</Height>
+							<DataPath>ОстаткиПоАдресам</DataPath>
+							<RowFilter xsi:nil="true"/>
+							<ContextMenu name="ОстаткиПоАдресамКонтекстноеМеню" id="67"/>
+							<AutoCommandBar name="ОстаткиПоАдресамКоманднаяПанель" id="68"/>
+							<ExtendedTooltip name="ОстаткиПоАдресамРасширеннаяПодсказка" id="69"/>
+							<SearchStringAddition name="ОстаткиПоАдресамСтрокаПоиска" id="70">
+								<AdditionSource>
+									<Item>ОстаткиПоАдресам</Item>
+									<Type>SearchStringRepresentation</Type>
+								</AdditionSource>
+								<ContextMenu name="ОстаткиПоАдресамСтрокаПоискаКонтекстноеМеню" id="71"/>
+								<ExtendedTooltip name="ОстаткиПоАдресамСтрокаПоискаРасширеннаяПодсказка" id="72"/>
+							</SearchStringAddition>
+							<ViewStatusAddition name="ОстаткиПоАдресамСостояниеПросмотра" id="73">
+								<AdditionSource>
+									<Item>ОстаткиПоАдресам</Item>
+									<Type>ViewStatusRepresentation</Type>
+								</AdditionSource>
+								<ContextMenu name="ОстаткиПоАдресамСостояниеПросмотраКонтекстноеМеню" id="74"/>
+								<ExtendedTooltip name="ОстаткиПоАдресамСостояниеПросмотраРасширеннаяПодсказка" id="75"/>
+							</ViewStatusAddition>
+							<SearchControlAddition name="ОстаткиПоАдресамУправлениеПоиском" id="76">
+								<AdditionSource>
+									<Item>ОстаткиПоАдресам</Item>
+									<Type>SearchControl</Type>
+								</AdditionSource>
+								<ContextMenu name="ОстаткиПоАдресамУправлениеПоискомКонтекстноеМеню" id="77"/>
+								<ExtendedTooltip name="ОстаткиПоАдресамУправлениеПоискомРасширеннаяПодсказка" id="78"/>
+							</SearchControlAddition>
+							<ChildItems>
+								<LabelField name="ОстаткиПоАдресамАдрес" id="16">
+									<DataPath>ОстаткиПоАдресам.Адрес</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Ячейка</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="ОстаткиПоАдресамАдресКонтекстноеМеню" id="79"/>
+									<ExtendedTooltip name="ОстаткиПоАдресамАдресРасширеннаяПодсказка" id="80"/>
+								</LabelField>
+								<LabelField name="ОстаткиПоАдресамТовар" id="17">
+									<DataPath>ОстаткиПоАдресам.Товар</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Товар</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="ОстаткиПоАдресамТоварКонтекстноеМеню" id="82"/>
+									<ExtendedTooltip name="ОстаткиПоАдресамТоварРасширеннаяПодсказка" id="83"/>
+								</LabelField>
+								<LabelField name="ОстаткиПоАдресамКодТовара" id="18">
+									<DataPath>ОстаткиПоАдресам.КодТовара</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Код товара</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="ОстаткиПоАдресамКодТовараКонтекстноеМеню" id="85"/>
+									<ExtendedTooltip name="ОстаткиПоАдресамКодТовараРасширеннаяПодсказка" id="86"/>
+								</LabelField>
+								<LabelField name="ОстаткиПоАдресамКоличество" id="19">
+									<DataPath>ОстаткиПоАдресам.Количество</DataPath>
+									<Title>
+										<v8:item>
+											<v8:lang>ru</v8:lang>
+											<v8:content>Количество</v8:content>
+										</v8:item>
+									</Title>
+									<ContextMenu name="ОстаткиПоАдресамКоличествоКонтекстноеМеню" id="88"/>
+									<ExtendedTooltip name="ОстаткиПоАдресамКоличествоРасширеннаяПодсказка" id="89"/>
+								</LabelField>
+							</ChildItems>
+						</Table>
+					</ChildItems>
+				</UsualGroup>
+			</ChildItems>
+		</UsualGroup>
+	</ChildItems>
+	<Attributes>
+		<Attribute name="НазваниеТовара" id="1">
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="Карта" id="2">
+			<Type>
+				<v8:Type xmlns:mxl="http://v8.1c.ru/8.2/data/spreadsheet">mxl:SpreadsheetDocument</v8:Type>
+			</Type>
+		</Attribute>
+		<Attribute name="ВыбранныйАдрес" id="3">
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="СостояниеЯчейки" id="4">
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="РезультатПоиска" id="5">
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="СодержимоеЯчейки" id="6">
+			<Type>
+				<v8:Type>v8:ValueTable</v8:Type>
+			</Type>
+			<Columns>
+				<Column name="Товар" id="1">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="КодТовара" id="2">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="Количество" id="3">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+			</Columns>
+		</Attribute>
+		<Attribute name="ОстаткиПоАдресам" id="7">
+			<Type>
+				<v8:Type>v8:ValueTable</v8:Type>
+			</Type>
+			<Columns>
+				<Column name="Адрес" id="1">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="Товар" id="2">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="КодТовара" id="3">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="Количество" id="4">
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+			</Columns>
+		</Attribute>
+	</Attributes>
+	<Commands>
+		<Command name="Обновить" id="1">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Обновить</v8:content>
+				</v8:item>
+			</Title>
+			<Action>ОбновитьКарту</Action>
+		</Command>
+		<Command name="Найти" id="2">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Найти</v8:content>
+				</v8:item>
+			</Title>
+			<Action>ОбновитьКарту</Action>
+		</Command>
+	</Commands>
+</Form>

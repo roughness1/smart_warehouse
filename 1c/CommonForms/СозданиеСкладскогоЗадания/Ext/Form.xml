@@ -1,0 +1,116 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Form xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcssch="http://v8.1c.ru/8.1/data-composition-system/schema" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.21">
+	<AutoCommandBar name="КоманднаяПанель" id="-1">
+		<ChildItems>
+			<Button name="КнопкаСоздатьЗадание" id="6">
+				<Type>CommandBarButton</Type>
+				<CommandName>Form.Command.СоздатьЗадание</CommandName>
+				<ExtendedTooltip name="КнопкаСоздатьЗаданиеРасширеннаяПодсказка" id="7"/>
+			</Button>
+		</ChildItems>
+	</AutoCommandBar>
+	<ChildItems>
+		<InputField name="ВидОперации" id="1">
+			<DataPath>ВидОперации</DataPath>
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Вид операции</v8:content>
+				</v8:item>
+			</Title>
+			<ContextMenu name="ВидОперацииКонтекстноеМеню" id="8"/>
+			<ExtendedTooltip name="ВидОперацииРасширеннаяПодсказка" id="9"/>
+			<Events>
+				<Event name="OnChange">ВидОперацииПриИзменении</Event>
+			</Events>
+		</InputField>
+		<InputField name="Товар" id="2">
+			<DataPath>Товар</DataPath>
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Товар</v8:content>
+				</v8:item>
+			</Title>
+			<ContextMenu name="ТоварКонтекстноеМеню" id="11"/>
+			<ExtendedTooltip name="ТоварРасширеннаяПодсказка" id="12"/>
+		</InputField>
+		<InputField name="ЯчейкаОтправления" id="3">
+			<DataPath>ЯчейкаОтправления</DataPath>
+			<Visible>false</Visible>
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Ячейка отправления</v8:content>
+				</v8:item>
+			</Title>
+			<ContextMenu name="ЯчейкаОтправленияКонтекстноеМеню" id="14"/>
+			<ExtendedTooltip name="ЯчейкаОтправленияРасширеннаяПодсказка" id="15"/>
+		</InputField>
+		<InputField name="ЯчейкаНазначения" id="4">
+			<DataPath>ЯчейкаНазначения</DataPath>
+			<Visible>false</Visible>
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Ячейка назначения</v8:content>
+				</v8:item>
+			</Title>
+			<ContextMenu name="ЯчейкаНазначенияКонтекстноеМеню" id="17"/>
+			<ExtendedTooltip name="ЯчейкаНазначенияРасширеннаяПодсказка" id="18"/>
+		</InputField>
+		<InputField name="Количество" id="5">
+			<DataPath>Количество</DataPath>
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Плановое количество</v8:content>
+				</v8:item>
+			</Title>
+			<ContextMenu name="КоличествоКонтекстноеМеню" id="20"/>
+			<ExtendedTooltip name="КоличествоРасширеннаяПодсказка" id="21"/>
+		</InputField>
+	</ChildItems>
+	<Attributes>
+		<Attribute name="ВидОперации" id="1">
+			<Type>
+				<v8:Type>cfg:EnumRef.ВидыОпераций</v8:Type>
+			</Type>
+		</Attribute>
+		<Attribute name="Товар" id="2">
+			<Type>
+				<v8:Type>cfg:CatalogRef.Товары</v8:Type>
+			</Type>
+		</Attribute>
+		<Attribute name="ЯчейкаОтправления" id="3">
+			<Type>
+				<v8:Type>cfg:CatalogRef.Ячейки</v8:Type>
+			</Type>
+		</Attribute>
+		<Attribute name="ЯчейкаНазначения" id="4">
+			<Type>
+				<v8:Type>cfg:CatalogRef.Ячейки</v8:Type>
+			</Type>
+		</Attribute>
+		<Attribute name="Количество" id="5">
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+	</Attributes>
+	<Commands>
+		<Command name="СоздатьЗадание" id="1">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Создать задание</v8:content>
+				</v8:item>
+			</Title>
+			<Action>СоздатьЗадание</Action>
+		</Command>
+	</Commands>
+</Form>
