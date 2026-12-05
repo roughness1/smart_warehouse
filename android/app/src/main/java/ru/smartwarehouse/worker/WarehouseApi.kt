@@ -41,6 +41,14 @@ internal class WarehouseApi(baseUrl: String) {
         )
     }
 
+    suspend fun findItemByCode(code: String): WarehouseItem {
+        val item = JSONObject(get("items/by-code?code=${Uri.encode(code)}"))
+        return WarehouseItem(
+            itemId = item.getString("itemId"),
+            itemName = item.getString("itemName"),
+        )
+    }
+
     suspend fun confirmTask(
         taskId: String,
         actualQuantity: Int,
@@ -109,6 +117,11 @@ internal class WarehouseApi(baseUrl: String) {
         }
     }
 }
+
+internal data class WarehouseItem(
+    val itemId: String,
+    val itemName: String,
+)
 
 internal class WarehouseHttpException(
     val status: Int,

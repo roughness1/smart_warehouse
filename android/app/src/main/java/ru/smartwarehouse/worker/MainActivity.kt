@@ -37,6 +37,11 @@ import java.io.IOException
 import org.json.JSONException
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.isActive
 
 private const val WAREHOUSE_API_URL = "http://25.8.56.159:8080/wms/hs/api"
 
@@ -184,10 +189,10 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
             TaskDetails(
                 task = selectedTask,
                 onBack = { selectedTaskId = null },
-                demoMode = api == null,
+                api = api,
                 isConfirming = isConfirming,
                 confirmError = confirmError,
-                onConfirm = confirm@{ actualQuantity ->
+                onConfirm = confirm@{ actualQuantity, scannedCode ->
                     if (isConfirming) return@confirm
 
                     confirmError = null
@@ -202,7 +207,7 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
                     isConfirming = true
                     scope.launch {
                         try {
-                            api.confirmTask(selectedTask.id, actualQuantity)
+                            api.confirmTask(selectedTask.id, actualQuantity, scannedCode)
                             finishTask(selectedTask.id, successMessage)
                         } catch (error: WarehouseHttpException) {
                             if (error.code == "already_completed") {
@@ -235,13 +240,81 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
 private fun TaskDetails(
     task: WarehouseTask,
     onBack: () -> Unit,
-    onConfirm: (Int) -> Unit,
-    demoMode: Boolean,
+    onConfirm: (Int, String?) -> Unit,
+    api: WarehouseApi?,
     isConfirming: Boolean,
     confirmError: String?,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val demoMode = api == null
+    val scanApi = api?.takeIf {
+        task.type == "putaway" || task.type == "pick"
+    }
+
     var quantityInput by remember(task.id) { mutableStateOf("") }
     var showError by remember(task.id) { mutableStateOf(false) }
+    var isScanning by remember(task.id) { mutableStateOf(false) }
+    var verifiedCode by remember(task.id) { mutableStateOf<String?>(null) }
+    var foundItem by remember(task.id) { mutableStateOf<WarehouseItem?>(null) }
+    var scanError by remember(task.id) { mutableStateOf<String?>(null) }
+
+    fun scanProduct(client: WarehouseApi) {
+        verifiedCode = null
+        foundItem = null
+        scanError = null
+        isScanning = true
+
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_EAN_13)
+            .build()
+
+        GmsBarcodeScanning.getClient(context, options)
+            .startScan()
+            .addOnCompleteListener scanDone@{ scan ->
+                if (!scope.isActive) return@scanDone
+
+                if (!scan.isSuccessful) {
+                    isScanning = false
+                    if (!scan.isCanceled) {
+                        scanError = "Не удалось запустить сканер. Попробуй ещё раз."
+                    }
+                    return@scanDone
+                }
+
+                val code = scan.result?.rawValue
+                if (code == null || code.length != 13 || code.any { it !in '0'..'9' }) {
+                    isScanning = false
+                    scanError = "Считай товарный штрихкод EAN‑13."
+                    return@scanDone
+                }
+
+                scope.launch {
+                    try {
+                        val item = client.findItemByCode(code)
+                        foundItem = item
+
+                        if (item.itemId == task.itemId) {
+                            verifiedCode = code
+                        } else {
+                            scanError = "Этот товар отличается от товара в задании."
+                        }
+                    } catch (error: WarehouseHttpException) {
+                        scanError = if (error.code == "unknown_code") {
+                            "Штрихкод не найден в справочнике 1С."
+                        } else {
+                            error.serverMessage ?: "1С отклонила поиск (${error.status})."
+                        }
+                    } catch (_: IOException) {
+                        scanError = "Не удалось связаться с 1С. Повтори сканирование."
+                    } catch (_: JSONException) {
+                        scanError = "1С вернула товар в неожиданном формате."
+                    } finally {
+                        isScanning = false
+                    }
+                }
+            }
+    }
 
     TextButton(onClick = onBack, enabled = !isConfirming) {
         Text("К списку")
@@ -255,9 +328,23 @@ private fun TaskDetails(
     TaskAddresses(task)
     Text("По плану: ${task.quantity} ${task.unit}")
 
-    if (!demoMode && task.type != "move") {
-        Text("Для этой операции нужен сканер товара.")
+    if (api != null && task.type != "move" && scanApi == null) {
+        Text("Этот тип задания пока недоступен.")
         return
+    }
+
+    if (scanApi != null) {
+        OutlinedButton(
+            onClick = { scanProduct(scanApi) },
+            enabled = !isScanning && !isConfirming,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (isScanning) "Проверяем товар…" else "Сканировать товар")
+        }
+
+        foundItem?.let { Text("Найден товар: ${it.itemName}") }
+        verifiedCode?.let { Text("Товар соответствует заданию. Код: $it") }
+        scanError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 
     OutlinedTextField(
@@ -271,7 +358,7 @@ private fun TaskDetails(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = showError,
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isConfirming
+        enabled = !isConfirming,
     )
 
     if (showError) {
@@ -281,9 +368,7 @@ private fun TaskDetails(
         )
     }
 
-    confirmError?.let {
-        Text(it, color = MaterialTheme.colorScheme.error)
-    }
+    confirmError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
     Button(
         onClick = {
@@ -291,11 +376,13 @@ private fun TaskDetails(
             if (actualQuantity == null || actualQuantity <= 0) {
                 showError = true
             } else {
-                onConfirm(actualQuantity)
+                onConfirm(actualQuantity, verifiedCode)
             }
         },
+        enabled = !isConfirming &&
+                !isScanning &&
+                (scanApi == null || verifiedCode != null),
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isConfirming
     ) {
         Text(
             when {
