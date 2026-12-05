@@ -17,18 +17,47 @@ private val demoCellStock = mapOf(
 internal fun getCellStock(address: String): CellStock? =
     demoCellStock[address]?.let { items -> CellStock(address, items) }
 
-private const val CELL_ADDRESS_START = """(?:остатки\s+в\s+ячейке\s+)?(а|a|бэ|бе|б|b)[\s,\p{Pd}]*"""
-private val cellAddressPattern = Regex(
-    """$CELL_ADDRESS_START([а-яё]+|[0-9]+)[\s,\p{Pd}]+([а-яё]+|[0-9]+)""",
+internal sealed interface CellQuery {
+    data class Address(val value: String) : CellQuery
+    object MissingAddress : CellQuery
+    object InvalidAddress : CellQuery
+    object Unrecognized : CellQuery
+}
+
+private const val CELL_ZONE = "а|a|бэ|бе|б|b"
+private const val ADDRESS_SEPARATOR = """[\s,\p{Pd}]"""
+private const val QUERY_SEPARATOR = """[\s,:]+"""
+private val cellQueryPrefix = Regex(
+    """^(?:(?:остатки|остаток)(?:$QUERY_SEPARATOR(?:в|по))?(?:${QUERY_SEPARATOR}ячейк[аеиу])?""" +
+        """|(?:(?:в|по)$QUERY_SEPARATOR)?ячейк[аеиу])(?:$QUERY_SEPARATOR|$)""",
 )
-private val compactCellAddressPattern = Regex("""$CELL_ADDRESS_START([0-9])([0-9])""")
+private val cellAddressPattern = Regex(
+    """($CELL_ZONE)$ADDRESS_SEPARATOR*([а-яё]+|[0-9]+)$ADDRESS_SEPARATOR+([а-яё]+|[0-9]+)""",
+)
+private val compactCellAddressPattern = Regex("""($CELL_ZONE)$ADDRESS_SEPARATOR*([0-9])([0-9])""")
+private val addressLikePattern = Regex(
+    """^(?:(?:$CELL_ZONE)(?=$ADDRESS_SEPARATOR|[0-9]|$)|[а-яёa-z]$ADDRESS_SEPARATOR*[0-9]|[0-9]+$)""",
+)
 
 private val spokenNumbers = listOf(
     "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять",
 )
 
-internal fun parseCellAddress(phrase: String): String? {
+internal fun parseCellQuery(phrase: String): CellQuery {
     val text = phrase.trim().trimEnd('.', '?', '!').trimEnd().lowercase()
+    val prefix = cellQueryPrefix.find(text)
+    val addressText = text.drop(prefix?.value?.length ?: 0)
+    val address = parseCellAddress(addressText)
+
+    return when {
+        address != null -> CellQuery.Address(address)
+        prefix != null && addressText.isEmpty() -> CellQuery.MissingAddress
+        prefix != null || addressLikePattern.containsMatchIn(addressText) -> CellQuery.InvalidAddress
+        else -> CellQuery.Unrecognized
+    }
+}
+
+private fun parseCellAddress(text: String): String? {
     val match = cellAddressPattern.matchEntire(text)
         ?: compactCellAddressPattern.matchEntire(text)
         ?: return null

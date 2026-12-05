@@ -109,18 +109,27 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
         }
     }
 
-    fun checkPhrase(text: String) {
-        val address = parseCellAddress(text)
-        if (address == null) {
-            result = "Команда не распознана. Скажите «$examplePhrase» или введите A-1-1."
-            pendingSpeech = result
-            return
+    fun answer(message: String) {
+        result = message
+        pendingSpeech = message
+    }
+
+    fun checkQuery(query: CellQuery) {
+        val address = when (query) {
+            is CellQuery.Address -> query.value
+            CellQuery.MissingAddress -> return answer("Укажите адрес ячейки. Например, А один один.")
+            CellQuery.InvalidAddress -> return answer(
+                "Некорректный адрес ячейки. Назовите зону и два числа, например А один один.",
+            )
+            CellQuery.Unrecognized -> return answer(
+                "Команда не распознана. Скажите «$examplePhrase» или введите A-1-1.",
+            )
         }
 
         val stock = fetchCellStock(address)
         val spokenAddress = address.replace('-', ' ').replace('A', 'А').replace('B', 'Б')
         val message = when {
-            stock == null -> "Ячейка не найдена."
+            stock == null -> "Ячейка не найдена. Проверьте адрес."
             stock.items.isEmpty() -> "Ячейка пуста."
             else -> null
         }
@@ -175,8 +184,12 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
                     result = noSpeechResult
                     return
                 }
-                phrase = phrases.firstOrNull { parseCellAddress(it) != null } ?: phrases.first()
-                checkPhrase(phrase)
+                val candidates = phrases.map { it to parseCellQuery(it) }
+                val (recognizedPhrase, query) = candidates.firstOrNull { it.second is CellQuery.Address }
+                    ?: candidates.firstOrNull { it.second != CellQuery.Unrecognized }
+                    ?: candidates.first()
+                phrase = recognizedPhrase
+                checkQuery(query)
             }
 
             override fun onError(error: Int) {
@@ -287,7 +300,7 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
         }
 
         OutlinedButton(
-            onClick = { checkPhrase(phrase) },
+            onClick = { checkQuery(parseCellQuery(phrase)) },
             enabled = recognitionState == RecognitionState.Idle,
             modifier = Modifier.fillMaxWidth(),
         ) {
