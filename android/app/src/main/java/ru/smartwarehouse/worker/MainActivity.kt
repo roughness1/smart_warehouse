@@ -331,6 +331,7 @@ private fun TaskDetails(
     val isPlacement = task.type == "putaway"
     val scanApi = api?.takeIf { isPlacement || task.type == "pick" }
     val placementDestination = task.toCell.takeIf { isPlacement }
+    val speech = if (scanApi != null || placementDestination != null) rememberWarehouseSpeech() else null
 
     var quantityInput by remember(task.id) { mutableStateOf("") }
     var showError by remember(task.id) { mutableStateOf(false) }
@@ -342,8 +343,14 @@ private fun TaskDetails(
     var locationScannerError by remember(task.id, placementDestination) { mutableStateOf<String?>(null) }
     val canScan = scanInProgress == null && !isConfirming
 
+    fun showProductError(message: String) {
+        scanError = message
+        speech?.speak(message)
+    }
+
     fun scanProduct(client: WarehouseApi) {
         if (scanInProgress != null || isConfirming) return
+        speech?.stop()
         verifiedCode = null
         foundItem = null
         scanError = null
@@ -353,7 +360,7 @@ private fun TaskDetails(
                 val raw = scanWarehouseCode(context, Barcode.FORMAT_EAN_13) ?: return@launch
                 val code = readProductBarcode(raw)
                 if (code == null) {
-                    scanError = "Считай товарный штрихкод EAN‑13."
+                    showProductError("Считай товарный штрихкод EAN‑13.")
                     return@launch
                 }
 
@@ -361,21 +368,23 @@ private fun TaskDetails(
                 foundItem = item
                 if (item.itemId == task.itemId) {
                     verifiedCode = code
+                    speech?.speak("${item.itemName}. Товар соответствует заданию.")
                 } else {
-                    scanError = "Этот товар отличается от товара в задании."
+                    showProductError("Этот товар отличается от товара в задании.")
                 }
             } catch (_: WarehouseScanException) {
-                scanError = "Не удалось запустить сканер. Попробуй ещё раз."
+                showProductError("Не удалось запустить сканер. Попробуй ещё раз.")
             } catch (error: WarehouseHttpException) {
-                scanError = if (error.code == "unknown_code") {
+                val message = if (error.code == "unknown_code") {
                     "Штрихкод не найден в справочнике 1С."
                 } else {
                     error.serverMessage ?: "1С отклонила поиск (${error.status})."
                 }
+                showProductError(message)
             } catch (_: IOException) {
-                scanError = "Не удалось связаться с 1С. Повтори сканирование."
+                showProductError("Не удалось связаться с 1С. Повтори сканирование.")
             } catch (_: JSONException) {
-                scanError = "1С вернула товар в неожиданном формате."
+                showProductError("1С вернула товар в неожиданном формате.")
             } finally {
                 scanInProgress = null
             }
@@ -384,14 +393,19 @@ private fun TaskDetails(
 
     fun scanLocation(destination: String) {
         if (scanInProgress != null || isConfirming) return
+        speech?.stop()
         locationScannerError = null
         scanInProgress = TaskScan.Location
         scope.launch {
             try {
                 val raw = scanWarehouseCode(context, Barcode.FORMAT_QR_CODE) ?: return@launch
-                locationCheck = checkPlacementCell(raw, destination)
+                val check = checkPlacementCell(raw, destination)
+                locationCheck = check
+                speech?.speak(check.message(destination, spoken = true))
             } catch (_: WarehouseScanException) {
-                locationScannerError = "Не удалось запустить сканер QR. Попробуй ещё раз."
+                val message = "Не удалось запустить сканер QR. Попробуй ещё раз."
+                locationScannerError = message
+                speech?.speak(message)
             } finally {
                 scanInProgress = null
             }
@@ -430,22 +444,18 @@ private fun TaskDetails(
                     onClick = { scanLocation(placementDestination) },
                     enabled = canScan,
                 )
-                when (val check = locationCheck) {
-                    is PlacementCellCheck.Match -> WarehouseNotice(
-                        "Ячейка ${check.address} соответствует заданию.",
-                        WarehouseNoticeTone.Success,
-                    )
-                    is PlacementCellCheck.DifferentCell -> WarehouseNotice(
-                        "Считана ячейка ${check.address}. Отсканируй ячейку $placementDestination из задания.",
-                        WarehouseNoticeTone.Error,
-                    )
-                    PlacementCellCheck.InvalidQr -> WarehouseNotice(
-                        "Считай QR-код ячейки $placementDestination.",
-                        WarehouseNoticeTone.Error,
-                    )
-                    null -> Unit
+                locationCheck?.let { check ->
+                    val tone = if (check is PlacementCellCheck.Match) {
+                        WarehouseNoticeTone.Success
+                    } else {
+                        WarehouseNoticeTone.Error
+                    }
+                    WarehouseNotice(check.message(placementDestination), tone)
                 }
                 locationScannerError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
+            }
+            if (foundItem != null || scanError != null || locationCheck != null || locationScannerError != null) {
+                speech?.notice?.let { WarehouseNotice(it) }
             }
 
             OutlinedTextField(
