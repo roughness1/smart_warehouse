@@ -53,6 +53,22 @@ internal data class ProductLookupResult(
 
 internal data class ProductStock(val quantity: Long, val unit: String?)
 
+internal fun ProductLookupResult.spokenSummary(demoMode: Boolean): String {
+    val stockLabel = if (demoMode) "Тестовый остаток" else "Всего на складе"
+    val stockSummary = if (stock == null) {
+        "Остаток недоступен."
+    } else {
+        val unit = stock.unit ?: tasks?.firstOrNull()?.unit
+        "$stockLabel. ${spokenStockQuantity(stock.quantity, unit)}."
+    }
+    val taskSummary = when {
+        tasks == null -> "Не удалось проверить задания."
+        tasks.isEmpty() -> "Заданий по этому товару нет."
+        else -> "Количество заданий — ${tasks.size}."
+    }
+    return "${item.itemName}. $stockSummary $taskSummary"
+}
+
 internal fun summarizeProductStock(cells: List<CellStock>, itemId: String): ProductStock {
     val stocks = cells.asSequence().flatMap { it.items.asSequence() }.filter { it.itemId == itemId }.toList()
     return ProductStock(stocks.sumOf { it.quantity.toLong() }, stocks.firstOrNull()?.unit)

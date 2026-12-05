@@ -43,6 +43,37 @@ class WarehouseScanningTest {
         assertEquals(listOf(open, completed), matchingProductTasks(listOf(completed, otherProduct, open), "P0020"))
     }
 
+    @Test
+    fun speaksProductQuantityAndDistinguishesZeroFromAnUnavailableTotal() {
+        val product = WarehouseItem("P0001", "Вода питьевая")
+        val available = ProductLookupResult("2000000000015", product, ProductStock(6, "бут."), emptyList())
+        val empty = available.copy(stock = ProductStock(0, null))
+        val unavailable = available.copy(stock = null, tasks = null)
+
+        assertEquals(
+            "Вода питьевая. Всего на складе. Количество бутылок — 6. Заданий по этому товару нет.",
+            available.spokenSummary(demoMode = false),
+        )
+        assertEquals(
+            "Вода питьевая. Тестовый остаток. Количество — 0. Заданий по этому товару нет.",
+            empty.spokenSummary(demoMode = true),
+        )
+        assertEquals(
+            "Вода питьевая. Остаток недоступен. Не удалось проверить задания.",
+            unavailable.spokenSummary(demoMode = false),
+        )
+    }
+
+    @Test
+    fun speaksCellAddressAndAllStockItems() {
+        val items = listOf(StockItem("P0001", "Вода питьевая", 6, "шт."), StockItem("P0002", "Рис", 2, "упак."))
+        assertEquals(
+            "Ячейка Б 1 12. Вода питьевая. Количество штук — 6. Рис. Количество упаковок — 2",
+            CellStock("B-1-12", items).spokenSummary(),
+        )
+        assertEquals("А 1 2. Ячейка пуста.", CellStock("A-1-2", emptyList()).spokenSummary())
+    }
+
     private fun cashewTask(id: String, itemId: String, status: String) = WarehouseTask(
         id = id,
         type = "putaway",

@@ -45,26 +45,28 @@ private sealed interface ScanResult {
 internal fun ScanningScreen(api: WarehouseApi?, demoTasks: List<WarehouseTask>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val speech = rememberWarehouseSpeech()
     var pending by remember { mutableStateOf<ScanTarget?>(null) }
     var loading by remember { mutableStateOf<ScanTarget?>(null) }
     var result by remember { mutableStateOf<ScanResult?>(null) }
 
     fun scan(target: ScanTarget) {
         if (pending != null) return
+        speech.stop()
         pending = target
         scope.launch {
-            try {
+            val scanResult = try {
                 val raw = scanWarehouseCode(context, target.format) ?: return@launch
                 result = null
                 loading = target
-                result = when (target) {
+                when (target) {
                     ScanTarget.Product -> inspectProduct(raw, api, demoTasks)
                     ScanTarget.Location -> inspectLocation(raw, api)
                 }
             } catch (_: WarehouseScanException) {
-                result = ScanResult.Error("Не удалось запустить сканер. Попробуй ещё раз.")
+                ScanResult.Error("Не удалось запустить сканер. Попробуй ещё раз.")
             } catch (error: WarehouseHttpException) {
-                result = ScanResult.Error(
+                ScanResult.Error(
                     if (target == ScanTarget.Product && error.code == "unknown_code") {
                         "Штрихкод не найден в справочнике 1С."
                     } else {
@@ -72,13 +74,20 @@ internal fun ScanningScreen(api: WarehouseApi?, demoTasks: List<WarehouseTask>) 
                     },
                 )
             } catch (_: IOException) {
-                result = ScanResult.Error("Не удалось связаться с 1С. Повтори сканирование.")
+                ScanResult.Error("Не удалось связаться с 1С. Повтори сканирование.")
             } catch (_: JSONException) {
-                result = ScanResult.Error("1С вернула данные в неожиданном формате.")
+                ScanResult.Error("1С вернула данные в неожиданном формате.")
             } finally {
                 loading = null
                 pending = null
             }
+            result = scanResult
+            val spokenResult = when (scanResult) {
+                is ScanResult.Product -> scanResult.details.spokenSummary(demoMode = api == null)
+                is ScanResult.Location -> scanResult.stock.spokenSummary()
+                is ScanResult.Error -> scanResult.message
+            }
+            speech.speak(spokenResult)
         }
     }
 
@@ -104,6 +113,7 @@ internal fun ScanningScreen(api: WarehouseApi?, demoTasks: List<WarehouseTask>) 
             is ScanResult.Error -> WarehouseNotice(current.message, WarehouseNoticeTone.Error)
             null -> Unit
         }
+        if (result != null) speech.notice?.let { WarehouseNotice(it) }
     }
 }
 
