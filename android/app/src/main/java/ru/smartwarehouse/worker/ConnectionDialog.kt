@@ -8,7 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +23,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.net.URI
+import ru.smartwarehouse.worker.ui.theme.WarehouseSegments
+import ru.smartwarehouse.worker.ui.theme.warehouseFieldColors
 
 @Composable
 internal fun ConnectionDialog(
@@ -37,21 +40,19 @@ internal fun ConnectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.extraLarge,
         title = { Text("Подключение") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FilterChip(
-                    selected = !useServer,
-                    onClick = { useServer = false },
-                    label = { Text("Деморежим") },
-                )
-                FilterChip(
-                    selected = useServer,
-                    onClick = { useServer = true },
-                    label = { Text("1С:Предприятие") },
+                WarehouseSegments(
+                    first = "Деморежим",
+                    second = "1С:Предприятие",
+                    secondSelected = useServer,
+                    onSelectionChanged = { useServer = it },
                 )
                 if (useServer) {
                     OutlinedTextField(
@@ -61,11 +62,13 @@ internal fun ConnectionDialog(
                             urlError = null
                         },
                         label = { Text("Адрес HTTP-сервиса") },
-                        placeholder = { Text("http://сервер/публикация/hs/api") },
+                        placeholder = { Text("https://сервер/публикация/hs/api") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         isError = urlError != null,
                         supportingText = if (urlError != null) { { Text(urlError.orEmpty()) } } else null,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = warehouseFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -73,6 +76,8 @@ internal fun ConnectionDialog(
                         onValueChange = { username = it },
                         label = { Text("Логин (если требуется)") },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = warehouseFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -82,13 +87,15 @@ internal fun ConnectionDialog(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = warehouseFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = apply@{
+            Button(onClick = apply@{
                 if (!useServer) {
                     onApply(ConnectionSettings(false, settings.baseUrl, settings.username, settings.password))
                     return@apply
@@ -111,7 +118,7 @@ internal fun ConnectionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text("Отмена", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
     )
 }

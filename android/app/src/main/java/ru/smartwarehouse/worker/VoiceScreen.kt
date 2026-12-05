@@ -12,21 +12,10 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +32,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -52,6 +40,13 @@ import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.launch
 import org.json.JSONException
+import ru.smartwarehouse.worker.ui.theme.WarehouseBody
+import ru.smartwarehouse.worker.ui.theme.WarehouseButton
+import ru.smartwarehouse.worker.ui.theme.WarehouseLoading
+import ru.smartwarehouse.worker.ui.theme.WarehouseNotice
+import ru.smartwarehouse.worker.ui.theme.WarehousePanel
+import ru.smartwarehouse.worker.ui.theme.WarehouseSecondaryButton
+import ru.smartwarehouse.worker.ui.theme.warehouseFieldColors
 
 private const val examplePhrase = "Остатки в ячейке А один один"
 private const val noSpeechResult = "Фраза не получена. Попробуйте ещё раз или введите адрес."
@@ -67,7 +62,6 @@ private enum class RecognitionState(val status: String?) {
 @Composable
 internal fun VoiceScreen(
     getCellStock: suspend (String) -> CellStock?,
-    onBack: () -> Unit,
     demoMode: Boolean,
 ) {
     val scope = rememberCoroutineScope()
@@ -284,65 +278,56 @@ internal fun VoiceScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TextButton(onClick = onBack) { Text("К списку") }
+    WarehouseBody {
         Text("Голосовой запрос", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = if (demoMode) "Тестовые остатки" else "Остатки из 1С",
-            style = MaterialTheme.typography.labelLarge,
-        )
-
-        OutlinedTextField(
-            value = phrase,
-            onValueChange = { phrase = it },
-            label = { Text("Фраза или адрес") },
-            placeholder = { Text(examplePhrase) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Button(
-            onClick = {
-                when {
-                    recognitionState == RecognitionState.Listening -> {
-                        recognitionState = RecognitionState.Processing
-                        speechRecognizer?.stopListening()
+        WarehousePanel {
+            Text(
+                text = if (demoMode) "Тестовые остатки" else "Остатки из 1С",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = phrase,
+                onValueChange = { phrase = it },
+                label = { Text("Фраза или адрес") },
+                placeholder = { Text(examplePhrase) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = warehouseFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            WarehouseButton(
+                text = if (recognitionState == RecognitionState.Listening) "Остановить" else "Микрофон",
+                onClick = {
+                    when {
+                        recognitionState == RecognitionState.Listening -> {
+                            recognitionState = RecognitionState.Processing
+                            speechRecognizer?.stopListening()
+                        }
+                        speechRecognizer == null -> {
+                            result = "Распознавание речи недоступно. Введите фразу или адрес."
+                        }
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED -> startListening()
+                        else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
-                    speechRecognizer == null -> {
-                        result = "Распознавание речи недоступно. Введите фразу или адрес."
-                    }
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                        PackageManager.PERMISSION_GRANTED -> startListening()
-                    else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            },
-            enabled = !isLoading && recognitionState != RecognitionState.Processing,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (recognitionState == RecognitionState.Listening) "Остановить" else "Микрофон")
-        }
-        recognitionState.status?.let { status ->
-            Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                },
+                enabled = !isLoading && recognitionState != RecognitionState.Processing,
+            )
+            recognitionState.status?.let { WarehouseNotice(it) }
+            WarehouseSecondaryButton(
+                text = "Проверить текст",
+                onClick = { checkQuery(parseCellQuery(phrase)) },
+                enabled = !isLoading && recognitionState == RecognitionState.Idle,
+            )
         }
 
-        OutlinedButton(
-            onClick = { checkQuery(parseCellQuery(phrase)) },
-            enabled = !isLoading && recognitionState == RecognitionState.Idle,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Проверить текст")
+        if (isLoading) WarehouseLoading("Загружаем остатки…")
+        if (result.isNotEmpty()) {
+            WarehousePanel {
+                Text(result, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
         }
-
-        if (isLoading) Text("Загружаем остатки…")
-        if (result.isNotEmpty()) Text(result)
-        speechNotice?.let { Text(it) }
+        speechNotice?.let { WarehouseNotice(it) }
     }
 }

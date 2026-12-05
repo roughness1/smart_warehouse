@@ -4,57 +4,89 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.LaunchedEffect
-import java.io.IOException
-import org.json.JSONException
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalContext
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import java.io.IOException
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONException
+import ru.smartwarehouse.worker.ui.theme.SmartWarehouseTheme
+import ru.smartwarehouse.worker.ui.theme.WarehouseBackground
+import ru.smartwarehouse.worker.ui.theme.WarehouseBody
+import ru.smartwarehouse.worker.ui.theme.WarehouseBorder
+import ru.smartwarehouse.worker.ui.theme.WarehouseButton
+import ru.smartwarehouse.worker.ui.theme.WarehouseConnection
+import ru.smartwarehouse.worker.ui.theme.WarehouseDot
+import ru.smartwarehouse.worker.ui.theme.WarehouseGreen
+import ru.smartwarehouse.worker.ui.theme.WarehouseHeader
+import ru.smartwarehouse.worker.ui.theme.WarehouseLavender
+import ru.smartwarehouse.worker.ui.theme.WarehouseLoading
+import ru.smartwarehouse.worker.ui.theme.WarehouseNotice
+import ru.smartwarehouse.worker.ui.theme.WarehouseNoticeTone
+import ru.smartwarehouse.worker.ui.theme.WarehousePanel
+import ru.smartwarehouse.worker.ui.theme.WarehouseSecondaryButton
+import ru.smartwarehouse.worker.ui.theme.WarehouseSegments
+import ru.smartwarehouse.worker.ui.theme.WarehouseSoft
+import ru.smartwarehouse.worker.ui.theme.WarehouseYellow
+import ru.smartwarehouse.worker.ui.theme.warehouseFieldColors
 
 class MainActivity : ComponentActivity() {
     private val connection by viewModels<ConnectionViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val systemBars = SystemBarStyle.light(WarehouseBackground.toArgb(), WarehouseBackground.toArgb())
+        enableEdgeToEdge(statusBarStyle = systemBars, navigationBarStyle = systemBars)
 
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            SmartWarehouseTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val settings = connection.settings
                     val api = remember(settings) {
                         if (settings.useServer) WarehouseApi(settings) else null
@@ -140,131 +172,143 @@ private fun WarehouseApp(
             }
     }
 
-    if (showVoiceScreen) {
-        VoiceScreen(
-            getCellStock = { address ->
-                if (api == null) getCellStock(address) else api.getCellStock(address)
-            },
-            onBack = { showVoiceScreen = false },
-            demoMode = api == null,
-        )
-        return
-    }
-
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(taskScroll)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        if (selectedTask == null) {
-            TextButton(onClick = onOpenConnection) {
-                Text(
-                    when {
-                        api == null -> "Деморежим"
-                        isLoading -> "Подключение…"
-                        loadError != null -> "Ошибка связи с 1С"
-                        else -> "1С · Онлайн"
-                    },
+        Column(Modifier.widthIn(max = 660.dp).fillMaxSize()) {
+            val connection = when {
+                selectedTask != null || showVoiceScreen -> null
+                api == null -> WarehouseConnection.Demo
+                isLoading -> WarehouseConnection.Loading
+                loadError != null -> WarehouseConnection.Offline
+                else -> WarehouseConnection.Online
+            }
+            WarehouseHeader(connection, onOpenConnection)
+            if (selectedTask == null) {
+                WarehouseSegments(
+                    first = "Задания",
+                    second = "Голос",
+                    secondSelected = showVoiceScreen,
+                    onSelectionChanged = { showVoiceScreen = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
-            Text("Открытые задания", style = MaterialTheme.typography.headlineSmall)
-            Button(
-                onClick = { showVoiceScreen = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Голосовой запрос")
-            }
-            confirmation?.let { Text(it) }
-
-            if (api != null) {
-                OutlinedButton(
-                    onClick = { refreshKey++ },
-                    enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Обновить задания")
-                }
-            }
-
-            if (isLoading) Text("Загружаем задания…")
-            loadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-            val openTasks = tasks.filter { it.status == "open" }
-            if (!isLoading && loadError == null && openTasks.isEmpty()) {
-                Text("Открытых заданий нет")
-            }
-
-            openTasks.forEach { task ->
-                Card(
-                    onClick = {
+            if (showVoiceScreen) {
+                VoiceScreen(
+                    getCellStock = { address ->
+                        if (api == null) getCellStock(address) else api.getCellStock(address)
+                    },
+                    demoMode = api == null,
+                )
+            } else if (selectedTask == null) {
+                TaskList(
+                    tasks = tasks.filter { it.status == "open" },
+                    scrollState = taskScroll,
+                    confirmation = confirmation,
+                    isLoading = isLoading,
+                    loadError = loadError,
+                    onRefresh = if (api != null) ({ refreshKey++ }) else null,
+                    onSelect = { task ->
                         confirmation = null
                         selectedTaskId = task.id
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            "${task.typeLabel} · ${task.id}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(task.itemName)
-                        TaskAddresses(task)
-                        Text("По плану: ${task.quantity} ${task.unit}")
-                    }
+                )
+            } else {
+                TaskDetails(
+                    task = selectedTask,
+                    onBack = { selectedTaskId = null },
+                    api = api,
+                    isConfirming = isConfirming,
+                    confirmError = confirmError,
+                    onConfirm = confirm@{ actualQuantity, scannedCode ->
+                        if (isConfirming) return@confirm
+
+                        confirmError = null
+                        val successMessage =
+                            "Задание подтверждено: $actualQuantity ${selectedTask.unit}"
+
+                        if (api == null) {
+                            finishTask(selectedTask.id, successMessage)
+                            return@confirm
+                        }
+
+                        isConfirming = true
+                        scope.launch {
+                            try {
+                                api.confirmTask(selectedTask.id, actualQuantity, scannedCode)
+                                finishTask(selectedTask.id, successMessage)
+                            } catch (error: WarehouseHttpException) {
+                                if (error.code == "already_completed") {
+                                    finishTask(selectedTask.id, "Задание уже завершено в 1С.")
+                                } else {
+                                    confirmError = error.serverMessage ?: when (error.code) {
+                                        "insufficient_stock" -> "В исходной ячейке недостаточно товара."
+                                        "invalid_quantity" -> "Укажи положительное целое количество."
+                                        "task_not_found" -> "Задание не найдено. Обнови список."
+                                        else -> "1С отклонила подтверждение (${error.status})."
+                                    }
+                                }
+                            } catch (_: IOException) {
+                                confirmError =
+                                    "Не удалось получить ответ от 1С. Обнови список и проверь статус задания перед повтором."
+                            } catch (_: JSONException) {
+                                confirmError =
+                                    "Получен неожиданный ответ. Обнови список, чтобы проверить статус задания."
+                            } finally {
+                                isConfirming = false
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskList(
+    tasks: List<WarehouseTask>,
+    scrollState: ScrollState,
+    confirmation: String?,
+    isLoading: Boolean,
+    loadError: String?,
+    onRefresh: (() -> Unit)?,
+    onSelect: (WarehouseTask) -> Unit,
+) {
+    WarehouseBody(scrollState) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Открытые задания", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            if (onRefresh != null) {
+                WarehouseSecondaryButton("Обновить", onRefresh, Modifier, enabled = !isLoading)
+            }
+        }
+        confirmation?.let { WarehouseNotice(it, WarehouseNoticeTone.Success) }
+        if (isLoading) WarehouseLoading("Загружаем задания…")
+        loadError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
+        if (!isLoading && loadError == null && tasks.isEmpty()) {
+            WarehousePanel { Text("Открытых заданий нет", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        tasks.forEach { task ->
+            Card(
+                onClick = { onSelect(task) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, WarehouseBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TaskSummary(task, detail = false)
                 }
             }
-        } else {
-            Text(if (api == null) "Тестовые данные" else "Задания из 1С", style = MaterialTheme.typography.labelLarge)
-            TaskDetails(
-                task = selectedTask,
-                onBack = { selectedTaskId = null },
-                api = api,
-                isConfirming = isConfirming,
-                confirmError = confirmError,
-                onConfirm = confirm@{ actualQuantity, scannedCode ->
-                    if (isConfirming) return@confirm
-
-                    confirmError = null
-                    val successMessage =
-                        "Задание подтверждено: $actualQuantity ${selectedTask.unit}"
-
-                    if (api == null) {
-                        finishTask(selectedTask.id, successMessage)
-                        return@confirm
-                    }
-
-                    isConfirming = true
-                    scope.launch {
-                        try {
-                            api.confirmTask(selectedTask.id, actualQuantity, scannedCode)
-                            finishTask(selectedTask.id, successMessage)
-                        } catch (error: WarehouseHttpException) {
-                            if (error.code == "already_completed") {
-                                finishTask(selectedTask.id, "Задание уже завершено в 1С.")
-                            } else {
-                                confirmError = error.serverMessage ?: when (error.code) {
-                                    "insufficient_stock" -> "В исходной ячейке недостаточно товара."
-                                    "invalid_quantity" -> "Укажи положительное целое количество."
-                                    "task_not_found" -> "Задание не найдено. Обнови список."
-                                    else -> "1С отклонила подтверждение (${error.status})."
-                                }
-                            }
-                        } catch (_: IOException) {
-                            confirmError =
-                                "Не удалось получить ответ от 1С. Обнови список и проверь статус задания перед повтором."
-                        } catch (_: JSONException) {
-                            confirmError =
-                                "Получен неожиданный ответ. Обнови список, чтобы проверить статус задания."
-                        } finally {
-                            isConfirming = false
-                        }
-                    }
-                },
-            )
         }
     }
 }
@@ -349,86 +393,129 @@ private fun TaskDetails(
             }
     }
 
-    TextButton(onClick = onBack, enabled = !isConfirming) {
-        Text("К списку")
-    }
+    WarehouseBody {
+        TextButton(onClick = onBack, enabled = !isConfirming) {
+            Text("К списку", color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        WarehousePanel { TaskSummary(task, detail = true) }
 
-    Text(
-        "${task.typeLabel} · ${task.id}",
-        style = MaterialTheme.typography.headlineSmall,
-    )
-    Text(task.itemName)
-    TaskAddresses(task)
-    Text("По плану: ${task.quantity} ${task.unit}")
-
-    if (api != null && task.type != "move" && scanApi == null) {
-        Text("Этот тип задания пока недоступен.")
-        return
-    }
-
-    if (scanApi != null) {
-        OutlinedButton(
-            onClick = { scanProduct(scanApi) },
-            enabled = !isScanning && !isConfirming,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (isScanning) "Проверяем товар…" else "Сканировать товар")
+        if (api != null && task.type != "move" && scanApi == null) {
+            WarehouseNotice("Этот тип задания пока недоступен.", WarehouseNoticeTone.Error)
+            return@WarehouseBody
         }
 
-        foundItem?.let { Text("Найден товар: ${it.itemName}") }
-        verifiedCode?.let { Text("Товар соответствует заданию. Код: $it") }
-        scanError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    }
-
-    OutlinedTextField(
-        value = quantityInput,
-        onValueChange = { input ->
-            quantityInput = input
-            showError = false
-        },
-        label = { Text("Фактическое количество (${task.unit})") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        isError = showError,
-        modifier = Modifier.fillMaxWidth(),
-        enabled = !isConfirming,
-    )
-
-    if (showError) {
-        Text(
-            "Введи целое число больше нуля",
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
-
-    confirmError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-    Button(
-        onClick = {
-            val actualQuantity = quantityInput.trim().toIntOrNull()
-            if (actualQuantity == null || actualQuantity <= 0) {
-                showError = true
-            } else {
-                onConfirm(actualQuantity, verifiedCode)
+        WarehousePanel {
+            if (scanApi != null) {
+                WarehouseSecondaryButton(
+                    text = if (isScanning) "Проверяем товар…" else "Сканировать товар",
+                    onClick = { scanProduct(scanApi) },
+                    enabled = !isScanning && !isConfirming,
+                )
+                foundItem?.let { item ->
+                    Text("Найден товар: ${item.itemName} · ${item.itemId}")
+                }
+                verifiedCode?.let { WarehouseNotice("Товар соответствует заданию. Код: $it", WarehouseNoticeTone.Success) }
+                scanError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
             }
-        },
-        enabled = !isConfirming &&
-                !isScanning &&
-                (scanApi == null || verifiedCode != null),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            when {
-                isConfirming -> "Подтверждаем…"
-                demoMode -> "Подтвердить в тестовом режиме"
-                else -> "Подтвердить"
-            },
-        )
+
+            OutlinedTextField(
+                value = quantityInput,
+                onValueChange = { input ->
+                    quantityInput = input
+                    showError = false
+                },
+                label = { Text("Фактическое количество (${task.unit})") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = showError,
+                supportingText = if (showError) { { Text("Введи целое число больше нуля") } } else null,
+                shape = MaterialTheme.shapes.medium,
+                colors = warehouseFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isConfirming,
+            )
+
+            confirmError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
+
+            WarehouseButton(
+                text = when {
+                    isConfirming -> "Подтверждаем…"
+                    demoMode -> "Подтвердить в тестовом режиме"
+                    else -> "Подтвердить"
+                },
+                onClick = {
+                    val actualQuantity = quantityInput.trim().toIntOrNull()
+                    if (actualQuantity == null || actualQuantity <= 0) {
+                        showError = true
+                    } else {
+                        onConfirm(actualQuantity, verifiedCode)
+                    }
+                },
+                enabled = !isConfirming && !isScanning && (scanApi == null || verifiedCode != null),
+            )
+        }
     }
 }
 
 @Composable
-private fun TaskAddresses(task: WarehouseTask) {
-    task.fromCell?.let { address -> Text("Откуда: $address") }
-    task.toCell?.let { address -> Text("Куда: $address") }
+private fun TaskSummary(task: WarehouseTask, detail: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WarehouseDot(when (task.type) {
+            "putaway" -> WarehouseLavender
+            "pick" -> WarehouseYellow
+            "move" -> WarehouseGreen
+            else -> MaterialTheme.colorScheme.outline
+        })
+        Text(
+            text = task.typeLabel,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!detail) {
+            val color = MaterialTheme.colorScheme.onSurfaceVariant
+            Canvas(Modifier.size(12.dp)) {
+                val start = Offset(size.width * 0.32f, size.height * 0.15f)
+                val point = Offset(size.width * 0.68f, size.height / 2f)
+                val end = Offset(start.x, size.height * 0.85f)
+                drawLine(color, start, point, 1.5.dp.toPx(), StrokeCap.Round)
+                drawLine(color, point, end, 1.5.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(task.itemName, style = if (detail) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge)
+        Text(task.itemId, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    HorizontalDivider(color = WarehouseBorder)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        task.fromCell?.let { TaskFact("Откуда", it, Modifier.weight(1f)) }
+        task.toCell?.let { TaskFact("Куда", it, Modifier.weight(1f)) }
+        TaskFact("По плану", "${task.quantity} ${task.unit}", Modifier.weight(1f))
+    }
+    if (detail) {
+        Text("ID задания: ${task.id}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TaskFact(label: String, value: String, modifier: Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.background(WarehouseSoft, MaterialTheme.shapes.extraSmall)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
 }
