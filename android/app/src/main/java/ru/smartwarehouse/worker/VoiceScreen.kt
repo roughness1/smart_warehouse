@@ -1,11 +1,14 @@
 package ru.smartwarehouse.worker
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,20 +33,42 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import java.util.Locale
 
 private const val examplePhrase = "Остатки в ячейке А один один"
+private const val noSpeechResult = "Фраза не получена. Попробуйте ещё раз или введите адрес."
+private const val microphonePermissionRequired =
+    "Для голосового запроса разрешите доступ к микрофону в настройках приложения."
+
+private enum class RecognitionState(val status: String?) {
+    Idle(null),
+    Listening("Слушаю…"),
+    Processing("Распознаю…"),
+}
 
 @Composable
 internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Unit) {
     val context = LocalContext.current.applicationContext
+    val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
+    val fetchCellStock by rememberUpdatedState(getCellStock)
     var phrase by rememberSaveable { mutableStateOf("") }
     var result by rememberSaveable { mutableStateOf("") }
+    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var recognitionState by remember { mutableStateOf(RecognitionState.Idle) }
     var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     var speechReady by remember { mutableStateOf(false) }
     var speechNotice by remember { mutableStateOf<String?>(null) }
@@ -92,7 +117,7 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
             return
         }
 
-        val stock = getCellStock(address)
+        val stock = fetchCellStock(address)
         val spokenAddress = address.replace('-', ' ').replace('A', 'А').replace('B', 'Б')
         val message = when {
             stock == null -> "Ячейка не найдена."
@@ -120,15 +145,98 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
         }
     }
 
-    val microphone = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { reply ->
-        val phrases = reply.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
-        if (reply.resultCode == Activity.RESULT_OK && phrases.isNotEmpty()) {
-            phrase = phrases.firstOrNull { parseCellAddress(it) != null } ?: phrases.first()
-            checkPhrase(phrase)
+    DisposableEffect(context, lifecycle) {
+        val recognizer = if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            SpeechRecognizer.createSpeechRecognizer(context)
         } else {
-            result = "Фраза не получена. Попробуйте ещё раз или введите адрес."
+            null
+        }
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+            override fun onEndOfSpeech() {
+                if (recognitionState == RecognitionState.Listening) {
+                    recognitionState = RecognitionState.Processing
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                if (recognitionState == RecognitionState.Idle) return
+                recognitionState = RecognitionState.Idle
+
+                val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    .orEmpty()
+                if (phrases.isEmpty()) {
+                    result = noSpeechResult
+                    return
+                }
+                phrase = phrases.firstOrNull { parseCellAddress(it) != null } ?: phrases.first()
+                checkPhrase(phrase)
+            }
+
+            override fun onError(error: Int) {
+                if (recognitionState == RecognitionState.Idle) return
+                recognitionState = RecognitionState.Idle
+                result = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                        noSpeechResult
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> microphonePermissionRequired
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        "Проверьте подключение к интернету или введите адрес."
+                    else -> "Распознавание речи недоступно. Введите фразу или адрес."
+                }
+            }
+        })
+        speechRecognizer = recognizer
+
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && recognitionState != RecognitionState.Idle) {
+                recognitionState = RecognitionState.Idle
+                recognizer?.cancel()
+            }
+        }
+        lifecycle?.addObserver(observer)
+
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            recognitionState = RecognitionState.Idle
+            recognizer?.destroy()
+        }
+    }
+
+    fun startListening() {
+        val recognizer = speechRecognizer ?: return
+        pendingSpeech = null
+        speechEngine?.stop()
+        result = ""
+        recognitionState = RecognitionState.Listening
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            .putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+        try {
+            recognizer.startListening(intent)
+        } catch (_: SecurityException) {
+            recognitionState = RecognitionState.Idle
+            result = microphonePermissionRequired
+        }
+    }
+
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startListening()
+        } else {
+            result = microphonePermissionRequired
         }
     }
 
@@ -156,29 +264,31 @@ internal fun VoiceScreen(getCellStock: (String) -> CellStock?, onBack: () -> Uni
 
         Button(
             onClick = {
-                pendingSpeech = null
-                speechEngine?.stop()
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, examplePhrase)
-                    .putExtra(
-                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                    )
-
-                try {
-                    microphone.launch(intent)
-                } catch (_: ActivityNotFoundException) {
-                    result = "Распознавание речи недоступно. Введите фразу или адрес."
+                when {
+                    recognitionState == RecognitionState.Listening -> {
+                        recognitionState = RecognitionState.Processing
+                        speechRecognizer?.stopListening()
+                    }
+                    speechRecognizer == null -> {
+                        result = "Распознавание речи недоступно. Введите фразу или адрес."
+                    }
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED -> startListening()
+                    else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
+            enabled = recognitionState != RecognitionState.Processing,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Микрофон")
+            Text(if (recognitionState == RecognitionState.Listening) "Остановить" else "Микрофон")
+        }
+        recognitionState.status?.let { status ->
+            Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
 
         OutlinedButton(
             onClick = { checkPhrase(phrase) },
+            enabled = recognitionState == RecognitionState.Idle,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Проверить текст")
