@@ -111,10 +111,9 @@ internal fun WarehouseBody(
 
 @Composable
 internal fun WarehouseSegments(
-    first: String,
-    second: String,
-    secondSelected: Boolean,
-    onSelectionChanged: (Boolean) -> Unit,
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelectionChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -126,8 +125,9 @@ internal fun WarehouseSegments(
             modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            WarehouseSegment(first, !secondSelected, { onSelectionChanged(false) }, Modifier.weight(1f))
-            WarehouseSegment(second, secondSelected, { onSelectionChanged(true) }, Modifier.weight(1f))
+            labels.forEachIndexed { index, label ->
+                WarehouseSegment(label, index == selectedIndex, { onSelectionChanged(index) }, Modifier.weight(1f))
+            }
         }
     }
 }

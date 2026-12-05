@@ -7,6 +7,7 @@ import java.net.URL
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal class WarehouseApi(settings: ConnectionSettings) {
@@ -29,21 +30,12 @@ internal class WarehouseApi(settings: ConnectionSettings) {
             throw error
         }
 
-        val cell = JSONObject(json)
-        val items = cell.getJSONArray("items")
+        return parseCellStock(JSONObject(json))
+    }
 
-        return CellStock(
-            address = cell.getString("address"),
-            items = List(items.length()) { index ->
-                val item = items.getJSONObject(index)
-                StockItem(
-                    itemId = item.getString("itemId"),
-                    itemName = item.getString("itemName"),
-                    quantity = item.getInt("quantity"),
-                    unit = item.getString("unit"),
-                )
-            },
-        )
+    suspend fun getWarehouseStock(): List<CellStock> {
+        val cells = JSONArray(get("stock"))
+        return List(cells.length()) { index -> parseCellStock(cells.getJSONObject(index)) }
     }
 
     suspend fun findItemByCode(code: String): WarehouseItem {
@@ -127,6 +119,22 @@ internal class WarehouseApi(settings: ConnectionSettings) {
             connection.disconnect()
         }
     }
+}
+
+private fun parseCellStock(cell: JSONObject): CellStock {
+    val items = cell.getJSONArray("items")
+    return CellStock(
+        address = cell.getString("address"),
+        items = List(items.length()) { index ->
+            val item = items.getJSONObject(index)
+            StockItem(
+                itemId = item.getString("itemId"),
+                itemName = item.getString("itemName"),
+                quantity = item.getInt("quantity"),
+                unit = item.getString("unit"),
+            )
+        },
+    )
 }
 
 internal data class WarehouseItem(

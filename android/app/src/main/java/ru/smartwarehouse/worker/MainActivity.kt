@@ -50,10 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.io.IOException
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import ru.smartwarehouse.worker.ui.theme.SmartWarehouseTheme
@@ -115,6 +112,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class WarehouseScreen(val label: String) {
+    Tasks("Задания"), Scanners("Сканеры"), Voice("Голос"),
+}
+
 @Composable
 private fun WarehouseApp(
     initialTasks: List<WarehouseTask>,
@@ -124,7 +125,7 @@ private fun WarehouseApp(
     var tasks by remember { mutableStateOf(initialTasks) }
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<String?>(null) }
-    var showVoiceScreen by rememberSaveable { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf(WarehouseScreen.Tasks) }
     val taskScroll = rememberScrollState()
 
     val selectedTask = tasks.firstOrNull { it.id == selectedTaskId }
@@ -163,13 +164,12 @@ private fun WarehouseApp(
         }
     }
 
-    BackHandler(enabled = showVoiceScreen || selectedTask != null) {
-        if (showVoiceScreen) {
-            showVoiceScreen = false
-        } else
-            if (!isConfirming) {
-                selectedTaskId = null
-            }
+    BackHandler(enabled = screen != WarehouseScreen.Tasks || selectedTask != null) {
+        if (screen != WarehouseScreen.Tasks) {
+            screen = WarehouseScreen.Tasks
+        } else if (!isConfirming) {
+            selectedTaskId = null
+        }
     }
 
     Box(
@@ -181,7 +181,7 @@ private fun WarehouseApp(
     ) {
         Column(Modifier.widthIn(max = 660.dp).fillMaxSize()) {
             val connection = when {
-                selectedTask != null || showVoiceScreen -> null
+                selectedTask != null || screen == WarehouseScreen.Voice -> null
                 api == null -> WarehouseConnection.Demo
                 isLoading -> WarehouseConnection.Loading
                 loadError != null -> WarehouseConnection.Offline
@@ -190,20 +190,21 @@ private fun WarehouseApp(
             WarehouseHeader(connection, onOpenConnection)
             if (selectedTask == null) {
                 WarehouseSegments(
-                    first = "Задания",
-                    second = "Голос",
-                    secondSelected = showVoiceScreen,
-                    onSelectionChanged = { showVoiceScreen = it },
+                    labels = WarehouseScreen.entries.map { it.label },
+                    selectedIndex = screen.ordinal,
+                    onSelectionChanged = { screen = WarehouseScreen.entries[it] },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
-            if (showVoiceScreen) {
+            if (screen == WarehouseScreen.Voice) {
                 VoiceScreen(
                     getCellStock = { address ->
                         if (api == null) getCellStock(address) else api.getCellStock(address)
                     },
                     demoMode = api == null,
                 )
+            } else if (screen == WarehouseScreen.Scanners) {
+                ScanningScreen(api = api, demoTasks = tasks)
             } else if (selectedTask == null) {
                 TaskList(
                     tasks = tasks.filter { it.status == "open" },
@@ -313,6 +314,8 @@ private fun TaskList(
     }
 }
 
+private enum class TaskScan { Product, Location }
+
 @Composable
 private fun TaskDetails(
     task: WarehouseTask,
@@ -325,72 +328,74 @@ private fun TaskDetails(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val demoMode = api == null
-    val scanApi = api?.takeIf {
-        task.type == "putaway" || task.type == "pick"
-    }
+    val isPlacement = task.type == "putaway"
+    val scanApi = api?.takeIf { isPlacement || task.type == "pick" }
+    val placementDestination = task.toCell.takeIf { isPlacement }
 
     var quantityInput by remember(task.id) { mutableStateOf("") }
     var showError by remember(task.id) { mutableStateOf(false) }
-    var isScanning by remember(task.id) { mutableStateOf(false) }
+    var scanInProgress by remember(task.id) { mutableStateOf<TaskScan?>(null) }
     var verifiedCode by remember(task.id) { mutableStateOf<String?>(null) }
     var foundItem by remember(task.id) { mutableStateOf<WarehouseItem?>(null) }
     var scanError by remember(task.id) { mutableStateOf<String?>(null) }
+    var locationCheck by remember(task.id, placementDestination) { mutableStateOf<PlacementCellCheck?>(null) }
+    var locationScannerError by remember(task.id, placementDestination) { mutableStateOf<String?>(null) }
+    val canScan = scanInProgress == null && !isConfirming
 
     fun scanProduct(client: WarehouseApi) {
+        if (scanInProgress != null || isConfirming) return
         verifiedCode = null
         foundItem = null
         scanError = null
-        isScanning = true
-
-        val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_EAN_13)
-            .build()
-
-        GmsBarcodeScanning.getClient(context, options)
-            .startScan()
-            .addOnCompleteListener scanDone@{ scan ->
-                if (!scope.isActive) return@scanDone
-
-                if (!scan.isSuccessful) {
-                    isScanning = false
-                    if (!scan.isCanceled) {
-                        scanError = "Не удалось запустить сканер. Попробуй ещё раз."
-                    }
-                    return@scanDone
-                }
-
-                val code = scan.result?.rawValue
-                if (code == null || code.length != 13 || code.any { it !in '0'..'9' }) {
-                    isScanning = false
+        scanInProgress = TaskScan.Product
+        scope.launch {
+            try {
+                val raw = scanWarehouseCode(context, Barcode.FORMAT_EAN_13) ?: return@launch
+                val code = readProductBarcode(raw)
+                if (code == null) {
                     scanError = "Считай товарный штрихкод EAN‑13."
-                    return@scanDone
+                    return@launch
                 }
 
-                scope.launch {
-                    try {
-                        val item = client.findItemByCode(code)
-                        foundItem = item
-
-                        if (item.itemId == task.itemId) {
-                            verifiedCode = code
-                        } else {
-                            scanError = "Этот товар отличается от товара в задании."
-                        }
-                    } catch (error: WarehouseHttpException) {
-                        scanError = if (error.code == "unknown_code") {
-                            "Штрихкод не найден в справочнике 1С."
-                        } else {
-                            error.serverMessage ?: "1С отклонила поиск (${error.status})."
-                        }
-                    } catch (_: IOException) {
-                        scanError = "Не удалось связаться с 1С. Повтори сканирование."
-                    } catch (_: JSONException) {
-                        scanError = "1С вернула товар в неожиданном формате."
-                    } finally {
-                        isScanning = false
-                    }
+                val item = client.findItemByCode(code)
+                foundItem = item
+                if (item.itemId == task.itemId) {
+                    verifiedCode = code
+                } else {
+                    scanError = "Этот товар отличается от товара в задании."
                 }
+            } catch (_: WarehouseScanException) {
+                scanError = "Не удалось запустить сканер. Попробуй ещё раз."
+            } catch (error: WarehouseHttpException) {
+                scanError = if (error.code == "unknown_code") {
+                    "Штрихкод не найден в справочнике 1С."
+                } else {
+                    error.serverMessage ?: "1С отклонила поиск (${error.status})."
+                }
+            } catch (_: IOException) {
+                scanError = "Не удалось связаться с 1С. Повтори сканирование."
+            } catch (_: JSONException) {
+                scanError = "1С вернула товар в неожиданном формате."
+            } finally {
+                scanInProgress = null
             }
+        }
+    }
+
+    fun scanLocation(destination: String) {
+        if (scanInProgress != null || isConfirming) return
+        locationScannerError = null
+        scanInProgress = TaskScan.Location
+        scope.launch {
+            try {
+                val raw = scanWarehouseCode(context, Barcode.FORMAT_QR_CODE) ?: return@launch
+                locationCheck = checkPlacementCell(raw, destination)
+            } catch (_: WarehouseScanException) {
+                locationScannerError = "Не удалось запустить сканер QR. Попробуй ещё раз."
+            } finally {
+                scanInProgress = null
+            }
+        }
     }
 
     WarehouseBody {
@@ -406,16 +411,41 @@ private fun TaskDetails(
 
         WarehousePanel {
             if (scanApi != null) {
-                WarehouseSecondaryButton(
-                    text = if (isScanning) "Проверяем товар…" else "Сканировать товар",
-                    onClick = { scanProduct(scanApi) },
-                    enabled = !isScanning && !isConfirming,
-                )
+                val label = if (scanInProgress == TaskScan.Product) "Проверяем товар…" else "Сканировать товар"
+                val onScan = { scanProduct(scanApi) }
+                if (isPlacement) {
+                    WarehouseButton(label, onScan, enabled = canScan)
+                } else {
+                    WarehouseSecondaryButton(label, onScan, enabled = canScan)
+                }
                 foundItem?.let { item ->
                     Text("Найден товар: ${item.itemName} · ${item.itemId}")
                 }
                 verifiedCode?.let { WarehouseNotice("Товар соответствует заданию. Код: $it", WarehouseNoticeTone.Success) }
                 scanError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
+            }
+            if (placementDestination != null) {
+                WarehouseButton(
+                    text = if (scanInProgress == TaskScan.Location) "Проверяем ячейку…" else "Сканировать QR ячейки",
+                    onClick = { scanLocation(placementDestination) },
+                    enabled = canScan,
+                )
+                when (val check = locationCheck) {
+                    is PlacementCellCheck.Match -> WarehouseNotice(
+                        "Ячейка ${check.address} соответствует заданию.",
+                        WarehouseNoticeTone.Success,
+                    )
+                    is PlacementCellCheck.DifferentCell -> WarehouseNotice(
+                        "Считана ячейка ${check.address}. Отсканируй ячейку $placementDestination из задания.",
+                        WarehouseNoticeTone.Error,
+                    )
+                    PlacementCellCheck.InvalidQr -> WarehouseNotice(
+                        "Считай QR-код ячейки $placementDestination.",
+                        WarehouseNoticeTone.Error,
+                    )
+                    null -> Unit
+                }
+                locationScannerError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
             }
 
             OutlinedTextField(
@@ -451,7 +481,8 @@ private fun TaskDetails(
                         onConfirm(actualQuantity, verifiedCode)
                     }
                 },
-                enabled = !isConfirming && !isScanning && (scanApi == null || verifiedCode != null),
+                enabled = canScan && (scanApi == null || verifiedCode != null) &&
+                    (locationCheck == null || locationCheck is PlacementCellCheck.Match),
             )
         }
     }

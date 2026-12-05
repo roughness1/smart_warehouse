@@ -17,6 +17,9 @@ private val demoCellStock = mapOf(
 internal fun getCellStock(address: String): CellStock? =
     demoCellStock[address]?.let { items -> CellStock(address, items) }
 
+internal fun getDemoWarehouseStock(): List<CellStock> =
+    demoCellStock.map { (address, items) -> CellStock(address, items) }
+
 internal sealed interface CellQuery {
     data class Address(val value: String) : CellQuery
     object MissingAddress : CellQuery

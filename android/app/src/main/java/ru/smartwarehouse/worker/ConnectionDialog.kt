@@ -49,10 +49,9 @@ internal fun ConnectionDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 WarehouseSegments(
-                    first = "Деморежим",
-                    second = "1С:Предприятие",
-                    secondSelected = useServer,
-                    onSelectionChanged = { useServer = it },
+                    labels = listOf("Деморежим", "1С:Предприятие"),
+                    selectedIndex = if (useServer) 1 else 0,
+                    onSelectionChanged = { useServer = it == 1 },
                 )
                 if (useServer) {
                     OutlinedTextField(
