@@ -15,6 +15,21 @@ class WarehouseScanningTest {
     }
 
     @Test
+    fun speaksScannedAndExpectedAddressesInTaskFeedback() {
+        val destination = "A-1-12"
+        val matching = checkPlacementCell("A-1-12", destination)
+        val different = checkPlacementCell("B-2-3", destination)
+        val invalid = checkPlacementCell("2000000000015", destination)
+
+        assertEquals("Ячейка А 1 12 соответствует заданию.", matching.message(destination, spoken = true))
+        assertEquals(
+            "Считана ячейка Б 2 3. Отсканируй ячейку А 1 12 из задания.",
+            different.message(destination, spoken = true),
+        )
+        assertEquals("Считай QR-код ячейки А 1 12.", invalid.message(destination, spoken = true))
+    }
+
+    @Test
     fun keepsProductBarcodesAsThirteenDigitStrings() {
         assertEquals("0123456789012", readProductBarcode("0123456789012"))
         assertNull(readProductBarcode("012345678901"))

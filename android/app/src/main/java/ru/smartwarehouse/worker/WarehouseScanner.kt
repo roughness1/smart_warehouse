@@ -37,6 +37,17 @@ internal sealed interface PlacementCellCheck {
     data object InvalidQr : PlacementCellCheck
 }
 
+internal fun PlacementCellCheck.message(destination: String, spoken: Boolean = false): String {
+    fun formatAddress(address: String) = if (spoken) spokenCellAddress(address) else address
+
+    return when (this) {
+        is PlacementCellCheck.Match -> "Ячейка ${formatAddress(address)} соответствует заданию."
+        is PlacementCellCheck.DifferentCell ->
+            "Считана ячейка ${formatAddress(address)}. Отсканируй ячейку ${formatAddress(destination)} из задания."
+        PlacementCellCheck.InvalidQr -> "Считай QR-код ячейки ${formatAddress(destination)}."
+    }
+}
+
 private val locationQrPattern = Regex("[A-Z]-[1-9][0-9]*-[1-9][0-9]*")
 
 internal fun readLocationAddress(raw: String): String? =
