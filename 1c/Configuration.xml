@@ -270,9 +270,11 @@
 			<HTTPService>СкладAPI</HTTPService>
 			<CommonCommand>СкладскиеЗадания</CommonCommand>
 			<CommonCommand>КартаСклада</CommonCommand>
+			<CommonCommand>ЖурналОпераций</CommonCommand>
 			<CommonForm>СкладскиеЗадания</CommonForm>
 			<CommonForm>СозданиеСкладскогоЗадания</CommonForm>
 			<CommonForm>КартаСклада</CommonForm>
+			<CommonForm>ЖурналОпераций</CommonForm>
 			<Catalog>Товары</Catalog>
 			<Catalog>Ячейки</Catalog>
 			<Document>СкладскоеЗадание</Document>
