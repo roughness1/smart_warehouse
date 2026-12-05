@@ -35,6 +35,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
 import java.io.IOException
 import org.json.JSONException
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 private const val WAREHOUSE_API_URL = "http://25.8.56.159:8080/wms/hs/api"
 
@@ -69,6 +71,9 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
     var isLoading by remember { mutableStateOf(api != null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var isConfirming by remember { mutableStateOf(false) }
+    var confirmError by remember(selectedTaskId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(api, refreshKey) {
         if (api == null) return@LaunchedEffect
@@ -87,12 +92,23 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
         }
     }
 
+    fun finishTask(taskId: String, message: String) {
+        tasks = tasks.filterNot { it.id == taskId }
+        confirmation = message
+        selectedTaskId = null
+
+        if (api != null) {
+            refreshKey++
+        }
+    }
+
     BackHandler(enabled = showVoiceScreen || selectedTask != null) {
         if (showVoiceScreen) {
             showVoiceScreen = false
-        } else {
-            selectedTaskId = null
-        }
+        } else
+            if (!isConfirming) {
+                selectedTaskId = null
+            }
     }
 
     if (showVoiceScreen) {
@@ -168,19 +184,48 @@ private fun WarehouseApp(initialTasks: List<WarehouseTask>, api: WarehouseApi?) 
             TaskDetails(
                 task = selectedTask,
                 onBack = { selectedTaskId = null },
-                onConfirm = { actualQuantity ->
-                    tasks = tasks.map { task ->
-                        if (task.id == selectedTask.id) {
-                            task.copy(status = "completed")
-                        } else {
-                            task
+                demoMode = api == null,
+                isConfirming = isConfirming,
+                confirmError = confirmError,
+                onConfirm = confirm@{ actualQuantity ->
+                    if (isConfirming) return@confirm
+
+                    confirmError = null
+                    val successMessage =
+                        "Задание подтверждено: $actualQuantity ${selectedTask.unit}"
+
+                    if (api == null) {
+                        finishTask(selectedTask.id, successMessage)
+                        return@confirm
+                    }
+
+                    isConfirming = true
+                    scope.launch {
+                        try {
+                            api.confirmTask(selectedTask.id, actualQuantity)
+                            finishTask(selectedTask.id, successMessage)
+                        } catch (error: WarehouseHttpException) {
+                            if (error.code == "already_completed") {
+                                finishTask(selectedTask.id, "Задание уже завершено в 1С.")
+                            } else {
+                                confirmError = error.serverMessage ?: when (error.code) {
+                                    "insufficient_stock" -> "В исходной ячейке недостаточно товара."
+                                    "invalid_quantity" -> "Укажи положительное целое количество."
+                                    "task_not_found" -> "Задание не найдено. Обнови список."
+                                    else -> "1С отклонила подтверждение (${error.status})."
+                                }
+                            }
+                        } catch (_: IOException) {
+                            confirmError =
+                                "Не удалось получить ответ от 1С. Обнови список и проверь статус задания перед повтором."
+                        } catch (_: JSONException) {
+                            confirmError =
+                                "Получен неожиданный ответ. Обнови список, чтобы проверить статус задания."
+                        } finally {
+                            isConfirming = false
                         }
                     }
-                    confirmation =
-                        "${selectedTask.id} подтверждено: $actualQuantity ${selectedTask.unit}"
-                    selectedTaskId = null
                 },
-                demoMode = api == null
             )
         }
     }
@@ -191,12 +236,14 @@ private fun TaskDetails(
     task: WarehouseTask,
     onBack: () -> Unit,
     onConfirm: (Int) -> Unit,
-    demoMode: Boolean
+    demoMode: Boolean,
+    isConfirming: Boolean,
+    confirmError: String?,
 ) {
     var quantityInput by remember(task.id) { mutableStateOf("") }
     var showError by remember(task.id) { mutableStateOf(false) }
 
-    TextButton(onClick = onBack) {
+    TextButton(onClick = onBack, enabled = !isConfirming) {
         Text("К списку")
     }
 
@@ -208,8 +255,8 @@ private fun TaskDetails(
     TaskAddresses(task)
     Text("По плану: ${task.quantity} ${task.unit}")
 
-    if (!demoMode) {
-        Text("Просмотр задания из 1С")
+    if (!demoMode && task.type != "move") {
+        Text("Для этой операции нужен сканер товара.")
         return
     }
 
@@ -224,6 +271,7 @@ private fun TaskDetails(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = showError,
         modifier = Modifier.fillMaxWidth(),
+        enabled = !isConfirming
     )
 
     if (showError) {
@@ -231,6 +279,10 @@ private fun TaskDetails(
             "Введи целое число больше нуля",
             color = MaterialTheme.colorScheme.error,
         )
+    }
+
+    confirmError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error)
     }
 
     Button(
@@ -243,8 +295,15 @@ private fun TaskDetails(
             }
         },
         modifier = Modifier.fillMaxWidth(),
+        enabled = !isConfirming
     ) {
-        Text("Подтвердить в тестовом режиме")
+        Text(
+            when {
+                isConfirming -> "Подтверждаем…"
+                demoMode -> "Подтвердить в тестовом режиме"
+                else -> "Подтвердить"
+            },
+        )
     }
 }
 

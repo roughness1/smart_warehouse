@@ -41,26 +41,66 @@ internal class WarehouseApi(baseUrl: String) {
         )
     }
 
-    private suspend fun get(path: String): String = withContext(Dispatchers.IO) {
+    suspend fun confirmTask(
+        taskId: String,
+        actualQuantity: Int,
+        scannedCode: String? = null,
+    ) {
+        val body = JSONObject().put("actualQuantity", actualQuantity)
+        if (scannedCode != null) {
+            body.put("scannedCode", scannedCode)
+        }
+
+        val response = JSONObject(
+            request("POST", "tasks/${Uri.encode(taskId)}/confirm", body),
+        )
+
+        if (response.getString("id") != taskId ||
+            response.getString("status") != "completed"
+        ) {
+            throw org.json.JSONException("Неожиданный ответ на подтверждение задания")
+        }
+    }
+
+    private suspend fun get(path: String): String = request("GET", path)
+
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+    ): String = withContext(Dispatchers.IO) {
         val connection = URL("$baseUrl/$path").openConnection() as HttpURLConnection
 
         try {
-            connection.requestMethod = "GET"
+            connection.requestMethod = method
             connection.connectTimeout = 5_000
             connection.readTimeout = 7_000
             connection.setRequestProperty("Accept", "application/json")
 
+            if (body != null) {
+                connection.instanceFollowRedirects = false
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { stream ->
+                    stream.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+
             val status = connection.responseCode
             if (status !in 200..299) {
-                val body = connection.errorStream
+                val errorBody = connection.errorStream
                     ?.bufferedReader(Charsets.UTF_8)
                     ?.use { it.readText() }
 
-                val code = body?.let {
-                    runCatching { JSONObject(it).optString("code") }.getOrNull()
-                }?.takeIf { it.isNotBlank() }
+                val errorJson = errorBody?.let {
+                    runCatching { JSONObject(it) }.getOrNull()
+                }
 
-                throw WarehouseHttpException(status, code)
+                throw WarehouseHttpException(
+                    status = status,
+                    code = errorJson?.optString("code")?.takeIf { it.isNotBlank() },
+                    serverMessage = errorJson?.optString("message")?.takeIf { it.isNotBlank() },
+                )
             }
 
             connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -70,7 +110,8 @@ internal class WarehouseApi(baseUrl: String) {
     }
 }
 
-private class WarehouseHttpException(
+internal class WarehouseHttpException(
     val status: Int,
     val code: String?,
+    val serverMessage: String?,
 ) : IOException("HTTP $status${code?.let { " ($it)" }.orEmpty()}")
