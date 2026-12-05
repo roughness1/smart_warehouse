@@ -24,7 +24,6 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import ru.smartwarehouse.worker.ui.theme.WarehouseBody
-import ru.smartwarehouse.worker.ui.theme.WarehouseBorder
 import ru.smartwarehouse.worker.ui.theme.WarehouseButton
 import ru.smartwarehouse.worker.ui.theme.WarehouseLoading
 import ru.smartwarehouse.worker.ui.theme.WarehouseNotice
@@ -133,7 +132,7 @@ private fun LocationLookupCard(stock: CellStock) {
         if (stock.items.isEmpty()) {
             Text("Ячейка пуста", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            HorizontalDivider(color = WarehouseBorder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             stock.items.forEach { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),

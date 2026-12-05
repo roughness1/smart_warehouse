@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -50,7 +51,13 @@ internal enum class WarehouseConnection(val label: String, val dot: Color) {
 }
 
 @Composable
-internal fun WarehouseHeader(connection: WarehouseConnection?, onOpenConnection: () -> Unit) {
+internal fun WarehouseHeader(
+    connection: WarehouseConnection?,
+    darkTheme: Boolean,
+    onOpenConnection: () -> Unit,
+    onToggleTheme: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -58,11 +65,13 @@ internal fun WarehouseHeader(connection: WarehouseConnection?, onOpenConnection:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Image(
-            painter = painterResource(R.drawable.warehouse_mark),
-            contentDescription = null,
-            modifier = Modifier.size(36.dp),
-        )
+        IconButton(onClick = onToggleTheme, modifier = Modifier.size(48.dp)) {
+            Image(
+                painter = painterResource(R.drawable.warehouse_mark),
+                contentDescription = if (darkTheme) "Включить светлую тему" else "Включить тёмную тему",
+                modifier = Modifier.size(36.dp),
+            )
+        }
         Text(
             text = "Smart Warehouse",
             style = MaterialTheme.typography.titleMedium,
@@ -72,8 +81,8 @@ internal fun WarehouseHeader(connection: WarehouseConnection?, onOpenConnection:
             Surface(
                 onClick = onOpenConnection,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, WarehouseBorder),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier.widthIn(max = 144.dp).heightIn(min = 48.dp)
@@ -84,7 +93,7 @@ internal fun WarehouseHeader(connection: WarehouseConnection?, onOpenConnection:
                     WarehouseDot(connection.dot)
                     Text(
                         text = connection.label,
-                        color = if (connection == WarehouseConnection.Offline) WarehouseRedInk else WarehouseInk,
+                        color = if (connection == WarehouseConnection.Offline) colors.error else colors.onSurface,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
@@ -119,7 +128,7 @@ internal fun WarehouseSegments(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, WarehouseBorder),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
@@ -137,7 +146,7 @@ private fun WarehouseSegment(text: String, selected: Boolean, onClick: () -> Uni
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
-            .background(if (selected) WarehouseSoft else Color.Transparent)
+            .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
             .selectable(selected = selected, onClick = onClick, role = Role.Tab)
             .heightIn(min = 48.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -147,7 +156,7 @@ private fun WarehouseSegment(text: String, selected: Boolean, onClick: () -> Uni
             text = text,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) WarehouseInk else WarehouseMuted,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -157,7 +166,7 @@ internal fun WarehousePanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, WarehouseBorder),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 1.dp,
     ) {
         Column(
@@ -174,7 +183,7 @@ internal enum class WarehouseNoticeTone { Neutral, Success, Error }
 internal fun WarehouseNotice(message: String, tone: WarehouseNoticeTone = WarehouseNoticeTone.Neutral) {
     val colors = MaterialTheme.colorScheme
     val (background, foreground) = when (tone) {
-        WarehouseNoticeTone.Neutral -> WarehouseSoft to WarehouseInk
+        WarehouseNoticeTone.Neutral -> colors.surfaceVariant to colors.onSurface
         WarehouseNoticeTone.Success -> colors.tertiaryContainer to colors.onTertiaryContainer
         WarehouseNoticeTone.Error -> colors.errorContainer to colors.onErrorContainer
     }
@@ -195,7 +204,11 @@ internal fun WarehouseLoading(message: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = WarehouseViolet, strokeWidth = 2.dp)
+        CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            strokeWidth = 2.dp,
+        )
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -227,20 +240,22 @@ internal fun WarehouseSecondaryButton(
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        border = BorderStroke(1.dp, WarehouseBorder),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Text(text, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-internal fun warehouseFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = MaterialTheme.colorScheme.surface,
-    unfocusedContainerColor = WarehouseBackground,
-    disabledContainerColor = WarehouseSoft,
-    errorContainerColor = WarehouseBackground,
-    focusedBorderColor = WarehouseViolet,
-    unfocusedBorderColor = WarehouseBorder,
-    focusedLabelColor = WarehouseViolet,
-    cursorColor = WarehouseViolet,
-)
+internal fun warehouseFieldColors() = with(MaterialTheme.colorScheme) {
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = surface,
+        unfocusedContainerColor = background,
+        disabledContainerColor = surfaceVariant,
+        errorContainerColor = background,
+        focusedBorderColor = onPrimaryContainer,
+        unfocusedBorderColor = outlineVariant,
+        focusedLabelColor = onPrimaryContainer,
+        cursorColor = onPrimaryContainer,
+    )
+}

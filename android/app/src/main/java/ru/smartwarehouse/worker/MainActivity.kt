@@ -1,5 +1,6 @@
 package ru.smartwarehouse.worker
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -54,9 +55,7 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import ru.smartwarehouse.worker.ui.theme.SmartWarehouseTheme
-import ru.smartwarehouse.worker.ui.theme.WarehouseBackground
 import ru.smartwarehouse.worker.ui.theme.WarehouseBody
-import ru.smartwarehouse.worker.ui.theme.WarehouseBorder
 import ru.smartwarehouse.worker.ui.theme.WarehouseButton
 import ru.smartwarehouse.worker.ui.theme.WarehouseConnection
 import ru.smartwarehouse.worker.ui.theme.WarehouseDot
@@ -69,8 +68,8 @@ import ru.smartwarehouse.worker.ui.theme.WarehouseNoticeTone
 import ru.smartwarehouse.worker.ui.theme.WarehousePanel
 import ru.smartwarehouse.worker.ui.theme.WarehouseSecondaryButton
 import ru.smartwarehouse.worker.ui.theme.WarehouseSegments
-import ru.smartwarehouse.worker.ui.theme.WarehouseSoft
 import ru.smartwarehouse.worker.ui.theme.WarehouseYellow
+import ru.smartwarehouse.worker.ui.theme.warehouseColors
 import ru.smartwarehouse.worker.ui.theme.warehouseFieldColors
 
 class MainActivity : ComponentActivity() {
@@ -78,11 +77,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val systemBars = SystemBarStyle.light(WarehouseBackground.toArgb(), WarehouseBackground.toArgb())
-        enableEdgeToEdge(statusBarStyle = systemBars, navigationBarStyle = systemBars)
+        val appearance = getSharedPreferences("warehouse_appearance", MODE_PRIVATE)
+        var darkTheme by mutableStateOf(appearance.getBoolean("dark_theme", false))
+        updateSystemBars(darkTheme)
 
         setContent {
-            SmartWarehouseTheme {
+            SmartWarehouseTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val settings = connection.settings
                     val api = remember(settings) {
@@ -94,7 +94,17 @@ class MainActivity : ComponentActivity() {
                     var showConnection by rememberSaveable { mutableStateOf(false) }
 
                     key(settings) {
-                        WarehouseApp(initialTasks, api, onOpenConnection = { showConnection = true })
+                        WarehouseApp(
+                            initialTasks = initialTasks,
+                            api = api,
+                            darkTheme = darkTheme,
+                            onOpenConnection = { showConnection = true },
+                            onToggleTheme = {
+                                darkTheme = !darkTheme
+                                appearance.edit().putBoolean("dark_theme", darkTheme).apply()
+                                updateSystemBars(darkTheme)
+                            },
+                        )
                     }
                     if (showConnection) {
                         ConnectionDialog(
@@ -110,6 +120,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun updateSystemBars(darkTheme: Boolean) {
+        val background = warehouseColors(darkTheme).background.toArgb()
+        val bars = if (darkTheme) SystemBarStyle.dark(background) else SystemBarStyle.light(background, background)
+        window.setBackgroundDrawable(ColorDrawable(background))
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+    }
 }
 
 private enum class WarehouseScreen(val label: String) {
@@ -120,7 +137,9 @@ private enum class WarehouseScreen(val label: String) {
 private fun WarehouseApp(
     initialTasks: List<WarehouseTask>,
     api: WarehouseApi?,
+    darkTheme: Boolean,
     onOpenConnection: () -> Unit,
+    onToggleTheme: () -> Unit,
 ) {
     var tasks by remember { mutableStateOf(initialTasks) }
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
@@ -181,13 +200,13 @@ private fun WarehouseApp(
     ) {
         Column(Modifier.widthIn(max = 660.dp).fillMaxSize()) {
             val connection = when {
-                selectedTask != null || screen == WarehouseScreen.Voice -> null
+                selectedTask != null -> null
                 api == null -> WarehouseConnection.Demo
                 isLoading -> WarehouseConnection.Loading
                 loadError != null -> WarehouseConnection.Offline
                 else -> WarehouseConnection.Online
             }
-            WarehouseHeader(connection, onOpenConnection)
+            WarehouseHeader(connection, darkTheme, onOpenConnection, onToggleTheme)
             if (selectedTask == null) {
                 WarehouseSegments(
                     labels = WarehouseScreen.entries.map { it.label },
@@ -303,7 +322,7 @@ private fun TaskList(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, WarehouseBorder),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -403,6 +422,7 @@ private fun TaskDetails(
             Text("К списку", color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         WarehousePanel { TaskSummary(task, detail = true) }
+        TaskWarehouseMap(task = task, api = api)
 
         if (api != null && task.type != "move" && scanApi == null) {
             WarehouseNotice("Этот тип задания пока недоступен.", WarehouseNoticeTone.Error)
@@ -524,7 +544,7 @@ private fun TaskSummary(task: WarehouseTask, detail: Boolean) {
         Text(task.itemId, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    HorizontalDivider(color = WarehouseBorder)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -545,7 +565,7 @@ private fun TaskFact(label: String, value: String, modifier: Modifier) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.background(WarehouseSoft, MaterialTheme.shapes.extraSmall)
+            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.extraSmall)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }

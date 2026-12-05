@@ -38,6 +38,20 @@ internal class WarehouseApi(settings: ConnectionSettings) {
         return List(cells.length()) { index -> parseCellStock(cells.getJSONObject(index)) }
     }
 
+    suspend fun getWarehouseLocations(): List<WarehouseLocation> {
+        val locations = JSONArray(get("cells"))
+        return List(locations.length()) { index ->
+            val location = locations.getJSONObject(index)
+            WarehouseLocation(
+                address = location.getString("address"),
+                zone = location.getString("zone"),
+                aisle = location.getInt("aisle"),
+                rack = location.getInt("rack"),
+                level = location.getInt("level"),
+            )
+        }
+    }
+
     suspend fun findItemByCode(code: String): WarehouseItem {
         val item = JSONObject(get("items/by-code?code=${Uri.encode(code)}"))
         return WarehouseItem(

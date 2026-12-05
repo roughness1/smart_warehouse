@@ -8,7 +8,6 @@ import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONException
-import ru.smartwarehouse.worker.ui.theme.WarehouseBorder
 import ru.smartwarehouse.worker.ui.theme.WarehouseNotice
 import ru.smartwarehouse.worker.ui.theme.WarehouseNoticeTone
 import ru.smartwarehouse.worker.ui.theme.WarehousePanel
@@ -78,7 +77,7 @@ internal fun ProductLookupCard(result: ProductLookupResult, demoMode: Boolean) {
             Text("$label: $amount", style = MaterialTheme.typography.titleMedium)
         }
 
-        HorizontalDivider(color = WarehouseBorder)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val tasks = result.tasks
         when {
             tasks == null -> WarehouseNotice("Не удалось проверить задания в 1С.", WarehouseNoticeTone.Error)
