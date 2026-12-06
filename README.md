@@ -6,21 +6,21 @@ Smart Warehouse — система адресного учёта склада н
 
 ## Возможности
 
-- **Windows.** Создание заданий на размещение, перемещение и отбор. Поиск товара на 2D-карте из 40 ячеек, просмотр остатков и свободного места, журнал подтверждённых операций.
-- **Android.** Список открытых заданий, мини-карта адресов и ввод фактического количества. Сканирование EAN‑13 товара и QR-кода ячейки, голосовой запрос остатков с озвучиванием ответа.
+- **Windows.** Создание заданий на размещение, перемещение и отбор. Поиск товара на 2D-карте из 40 ячеек, полоски загрузки и тепловая карта. Переключатель «Факт / После заданий» показывает текущие остатки и прогноз по открытым заданиям. Журнал подтверждённых операций.
+- **Android.** Список открытых заданий, мини-карта адресов и ввод фактического количества. После подтверждения приложение предлагает ближайшее открытое задание в той же зоне. Сканирование EAN‑13 товара и QR-кода ячейки, голосовой запрос остатков с озвучиванием ответа.
 - **1С.** Общие справочники, задания и регистр остатков. При создании задания сервис проверяет доступный товар и место, при подтверждении проводит операцию и записывает её в журнал. [HTTP-контракт](docs/contract.md)
 
 ## Установщики
 
 | Кому | Система | Скачать из релиза |
 | --- | --- | --- |
-| Оператору | Windows x64 | [Скачать MSI](https://github.com/roughness1/smart_warehouse/releases/download/smart_warehouse/smart_warehouse_desktop-1.0.0-x64.msi) |
-| Кладовщику | Android 8.0 и новее | [Скачать APK](https://github.com/roughness1/smart_warehouse/releases/download/smart_warehouse/smart_warehouse_android.apk) |
+| Оператору | Windows x64 | [Скачать MSI](https://github.com/roughness1/smart_warehouse/releases/download/smart_warehouse_v1.1.0/Smart_Warehouse_Desktop_1.1.0_x64_en-US.msi) |
+| Кладовщику | Android 8.0 и новее | [Скачать APK](https://github.com/roughness1/smart_warehouse/releases/download/smart_warehouse_v1.1.0/smart_warehouse.apk) |
 
 - **Windows.** Запустите MSI. Если на компьютере отсутствует WebView2, установщик скачает его.
 - **Android.** Откройте APK на телефоне. Если Android запросит разрешение на установку из этого источника, разрешите её для приложения, из которого открыт APK.
 
-[Страница релиза Smart Warehouse v1.0.0](https://github.com/roughness1/smart_warehouse/releases/tag/smart_warehouse)
+[Страница релиза Smart Warehouse v1.1.0](https://github.com/roughness1/smart_warehouse/releases/tag/smart_warehouse_v1.1.0)
 
 ## Быстрое демо на Windows
 

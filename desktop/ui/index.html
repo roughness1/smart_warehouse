@@ -79,8 +79,21 @@
             <input type="text" class="search-input" id="map-search" aria-label="Поиск по названию или коду товара" placeholder="Поиск по названию или коду товара…">
           </div>
           <div class="search-results" id="search-results"></div>
-          
-          <div class="map-legend"><span><i class="legend-free"></i>Свободна</span><span><i class="legend-occupied"></i>Занята</span></div>
+          <div class="map-controls">
+            <div class="map-period" role="group" aria-label="Режим остатков">
+              <button type="button" class="btn btn-ghost btn-sm" data-map-forecast="false" aria-pressed="true">Факт</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-map-forecast="true" aria-pressed="false">После заданий</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="map-heatmap" aria-pressed="false">Тепловая карта</button>
+          </div>
+          <p class="map-forecast-status" id="map-forecast-status" role="status" hidden></p>
+          <div class="map-legend" aria-label="Шкала загрузки">
+            <span class="load-empty"><i></i>Пусто</span>
+            <span class="load-normal"><i></i>До 70%</span>
+            <span class="load-high"><i></i>70–89%</span>
+            <span class="load-near"><i></i>90–99%</span>
+            <span class="load-full"><i></i>100% и выше</span>
+          </div>
           <div class="warehouse-map" id="zones"></div>
         </div>
         <div class="map-right" id="cell-detail"></div>

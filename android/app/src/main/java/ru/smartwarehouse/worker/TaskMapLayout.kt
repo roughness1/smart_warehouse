@@ -1,5 +1,7 @@
 package ru.smartwarehouse.worker
 
+import kotlin.math.abs
+
 internal data class WarehouseLocation(
     val address: String,
     val zone: String,
@@ -37,6 +39,41 @@ internal fun WarehouseTask.mapStops(): TaskMapStops {
         "move" -> TaskMapStops(source = source, destination = destination)
         else -> TaskMapStops(source = null, destination = null)
     }
+}
+
+internal data class NearbyTask(val task: WarehouseTask, val address: String, val reason: String)
+
+internal fun findNearbyTask(
+    completed: WarehouseTask,
+    tasks: List<WarehouseTask>,
+    locations: List<WarehouseLocation>,
+): NearbyTask? {
+    val byAddress = locations.associateBy { it.address.trim().uppercase() }
+    val stops = completed.mapStops()
+    val completedAddress = stops.destination ?: stops.source ?: return null
+    val origin = byAddress[completedAddress.uppercase()] ?: return null
+
+    val (task, start) = tasks.asSequence()
+        .filter { it.status == "open" && it.id != completed.id }
+        .mapNotNull { task ->
+            val nextStops = task.mapStops()
+            val address = nextStops.source ?: nextStops.destination ?: return@mapNotNull null
+            byAddress[address.uppercase()]?.takeIf { it.zone == origin.zone }?.let { task to it }
+        }
+        .minWithOrNull(compareBy(
+            { (_, cell) -> abs(cell.aisle - origin.aisle) },
+            { (_, cell) -> abs(cell.rack - origin.rack) },
+            { (_, cell) -> abs(cell.level - origin.level) },
+        )) ?: return null
+
+    val reason = when {
+        start.address == origin.address -> "В этой же ячейке"
+        start.aisle == origin.aisle && abs(start.rack - origin.rack) == 1 -> "Тот же проход, соседний стеллаж"
+        start.aisle == origin.aisle -> "Тот же проход"
+        abs(start.aisle - origin.aisle) == 1 -> "Соседний проход"
+        else -> "В той же зоне"
+    }
+    return NearbyTask(task, start.address, reason)
 }
 
 internal data class TaskMapArea(

@@ -169,6 +169,43 @@ export function destinationAvailability(cell, productId, tasks = []) {
   return { quantity: Number.isFinite(capacity) ? Math.max(0, capacity - stock - reserved) : null };
 }
 
+export function projectStock(cells, tasks) {
+  const projected = cells.map(cell => ({ ...cell, items: cell.items.map(item => ({ ...item })) }));
+  const byAddress = new Map(projected.map(cell => [cell.address, cell]));
+
+  for (const task of tasks) {
+    if (task.status !== 'open' || !Number.isInteger(task.qty) || task.qty <= 0) continue;
+    const source = task.type === 'pick' || task.type === 'move' ? byAddress.get(task.fromCell) : null;
+    const destination = task.type === 'place' || task.type === 'move' ? byAddress.get(task.toCell) : null;
+    for (const [cell, change] of [[source, -task.qty], [destination, task.qty]]) {
+      if (!cell) continue;
+      const item = cell.items.find(item => item.productId === task.productId);
+      if (item) item.qty += change;
+      else cell.items.push({ productId: task.productId, product: task.product, qty: change });
+    }
+  }
+
+  for (const cell of projected) {
+    cell.stockShortage = cell.items.some(item => item.qty < 0);
+    cell.items = cell.items.filter(item => item.qty > 0);
+  }
+  return projected;
+}
+
+export async function loadMapForecast(api) {
+  // The service exposes tasks and stock separately. Discard a forecast if plans changed between reads.
+  const openPlans = async () => (await api.tasks()).filter(task => task.status === 'open');
+  const planState = tasks => JSON.stringify(tasks.map(task => JSON.stringify([
+    task.id, task.type, task.productId, task.fromCell, task.toCell, task.qty,
+  ])).sort());
+  const before = await openPlans().then(planState, () => null);
+  const cells = await api.map();
+  if (before === null) return { cells, forecast: null };
+
+  const after = await openPlans().catch(() => null);
+  return { cells, forecast: after && before === planState(after) ? projectStock(cells, after) : null };
+}
+
 function checkDemoStock(address, productId, qty, reserved = 0) {
   if (!address) return;
   const available = Math.max(0, (demoStock(address, productId)?.qty ?? 0) - reserved);

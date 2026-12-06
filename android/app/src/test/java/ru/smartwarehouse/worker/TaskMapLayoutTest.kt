@@ -44,6 +44,35 @@ class TaskMapLayoutTest {
         assertEquals(listOf("B-1-12"), map.missingAddresses)
     }
 
+    @Test
+    fun recommendsAnOpenTaskNearTheCompletedDestination() {
+        val completed = task("move")
+        val nearby = task("pick").copy(id = "nearby", fromCell = "B-1-13", toCell = null)
+        val placement = task("putaway").copy(id = "placement", toCell = "B-1-15")
+        val closed = nearby.copy(id = "closed", status = "completed", fromCell = "B-1-12")
+        val otherZone = nearby.copy(id = "other", fromCell = "A-1-2")
+
+        val suggestion = findNearbyTask(completed, listOf(completed, closed, otherZone, placement, nearby), demoWarehouseLocations)
+
+        assertEquals(nearby, suggestion?.task)
+        assertEquals("B-1-13", suggestion?.address)
+        assertNull(findNearbyTask(completed, listOf(closed, otherZone), demoWarehouseLocations))
+    }
+
+    @Test
+    fun ranksTheStartingAddressAndPrefersTheSameAisle() {
+        val completed = task("pick").copy(fromCell = "A-1-5")
+        val adjacentAisle = task("pick").copy(id = "aisle", fromCell = "A-2-5")
+        val sameAisle = task("move").copy(id = "nearby", fromCell = "a-1-7", toCell = "B-1-10")
+        val startsFarther = task("move").copy(id = "far", fromCell = "A-1-11", toCell = "A-1-5")
+        val locations = demoWarehouseLocations + WarehouseLocation("A-2-5", "A", aisle = 2, rack = 5, level = 1)
+
+        val suggestion = findNearbyTask(completed, listOf(adjacentAisle, startsFarther, sameAisle), locations)
+
+        assertEquals(sameAisle, suggestion?.task)
+        assertEquals("A-1-7", suggestion?.address)
+    }
+
     private fun task(type: String) = WarehouseTask(
         id = "T-001",
         type = type,

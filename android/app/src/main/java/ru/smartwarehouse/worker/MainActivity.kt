@@ -144,6 +144,8 @@ private fun WarehouseApp(
     var tasks by remember { mutableStateOf(initialTasks) }
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<String?>(null) }
+    var completedTask by remember { mutableStateOf<WarehouseTask?>(null) }
+    var locations by remember(api) { mutableStateOf(if (api == null) demoWarehouseLocations else null) }
     var screen by rememberSaveable { mutableStateOf(WarehouseScreen.Tasks) }
     val taskScroll = rememberScrollState()
 
@@ -173,12 +175,31 @@ private fun WarehouseApp(
         }
     }
 
-    fun finishTask(taskId: String, message: String) {
+    LaunchedEffect(api, completedTask) {
+        if (api == null || completedTask == null || locations != null) return@LaunchedEffect
+        locations = try {
+            api.getWarehouseLocations()
+        } catch (_: IOException) {
+            null
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    val nearbyTask = remember(tasks, completedTask, locations) {
+        val completed = completedTask ?: return@remember null
+        findNearbyTask(completed, tasks, locations.orEmpty())
+    }
+
+    fun finishTask(taskId: String, message: String, justCompleted: WarehouseTask? = null) {
         tasks = tasks.filterNot { it.id == taskId }
         confirmation = message
+        completedTask = justCompleted
         selectedTaskId = null
+        scope.launch { taskScroll.scrollTo(0) }
 
         if (api != null) {
+            isLoading = true
             refreshKey++
         }
     }
@@ -229,11 +250,13 @@ private fun WarehouseApp(
                     tasks = tasks.filter { it.status == "open" },
                     scrollState = taskScroll,
                     confirmation = confirmation,
+                    nearbyTask = nearbyTask?.takeIf { !isLoading && loadError == null },
                     isLoading = isLoading,
                     loadError = loadError,
                     onRefresh = if (api != null) ({ refreshKey++ }) else null,
                     onSelect = { task ->
                         confirmation = null
+                        completedTask = null
                         selectedTaskId = task.id
                     },
                 )
@@ -252,7 +275,7 @@ private fun WarehouseApp(
                             "Задание подтверждено: $actualQuantity ${selectedTask.unit}"
 
                         if (api == null) {
-                            finishTask(selectedTask.id, successMessage)
+                            finishTask(selectedTask.id, successMessage, selectedTask)
                             return@confirm
                         }
 
@@ -260,7 +283,7 @@ private fun WarehouseApp(
                         scope.launch {
                             try {
                                 api.confirmTask(selectedTask.id, actualQuantity, scannedCode)
-                                finishTask(selectedTask.id, successMessage)
+                                finishTask(selectedTask.id, successMessage, selectedTask)
                             } catch (error: WarehouseHttpException) {
                                 if (error.code == "already_completed") {
                                     finishTask(selectedTask.id, "Задание уже завершено в 1С.")
@@ -294,6 +317,7 @@ private fun TaskList(
     tasks: List<WarehouseTask>,
     scrollState: ScrollState,
     confirmation: String?,
+    nearbyTask: NearbyTask?,
     isLoading: Boolean,
     loadError: String?,
     onRefresh: (() -> Unit)?,
@@ -311,6 +335,14 @@ private fun TaskList(
             }
         }
         confirmation?.let { WarehouseNotice(it, WarehouseNoticeTone.Success) }
+        nearbyTask?.let { next ->
+            WarehousePanel {
+                Text("Следующее задание рядом", style = MaterialTheme.typography.titleMedium)
+                Text("${next.reason} · ${next.address}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TaskSummary(next.task, detail = false)
+                WarehouseSecondaryButton("Открыть задание", onClick = { onSelect(next.task) })
+            }
+        }
         if (isLoading) WarehouseLoading("Загружаем задания…")
         loadError?.let { WarehouseNotice(it, WarehouseNoticeTone.Error) }
         if (!isLoading && loadError == null && tasks.isEmpty()) {

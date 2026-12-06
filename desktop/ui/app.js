@@ -1,5 +1,5 @@
 import { PRODUCTS } from './demo-data.js';
-import { connect, destinationAvailability, reservedStock, savedConnection, warehouse } from './warehouse.js';
+import { connect, destinationAvailability, loadMapForecast, reservedStock, savedConnection, warehouse } from './warehouse.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => document.querySelectorAll(selector);
@@ -13,6 +13,7 @@ const saved = savedConnection();
 const state = {
   mode: saved.mode, screen: 'tasks', connection: 'waiting', onlineSettings: saved,
   screens: makeScreens(), selectedCell: null, cellDetail: null,
+  showForecast: false, showHeatmap: false,
   query: '', newTaskId: null, saving: false, confirming: false, catalogs: null, formCells: null, formTasks: [],
 };
 
@@ -76,12 +77,16 @@ async function load(name, { notify = false, force = false } = {}) {
   const request = Symbol(name);
   const current = () => entry === state.screens[name] && entry.request === request;
   Object.assign(entry, { request, loading: true, error: '' });
+  if (name === 'map') entry.forecast = null;
   render(name);
   try {
-    const data = await backend()[name]();
+    const api = backend();
+    const snapshot = name === 'map' && state.showForecast ? await loadMapForecast(api) : null;
+    const data = snapshot ? snapshot.cells : await api[name]();
     if (!current()) return;
     entry.data = data;
     if (name === 'map') {
+      entry.forecast = snapshot?.forecast ?? null;
       state.cellDetail = null;
       if (!cellAt(state.selectedCell)) state.selectedCell = null;
     }
@@ -180,15 +185,30 @@ function renderSearch(cells) {
     }).join('<br>')}</span></button>`).join('');
 }
 
+function cellLoad(cell, items = cell.items) {
+  const capacity = Number.isFinite(cell.capacityUnits) && cell.capacityUnits >= 0 ? cell.capacityUnits : null;
+  const used = items.reduce((total, item) => total + Number(item.qty), 0);
+  const percent = capacity > 0 ? used / capacity * 100 : null;
+  const overflow = capacity !== null && used > capacity;
+  const band = overflow || percent >= 100 ? 'full' : percent >= 90 ? 'near' : percent >= 70 ? 'high'
+    : percent > 0 ? 'normal' : used === 0 ? 'empty' : 'unknown';
+  return { capacity, used, percent, overflow, band };
+}
+
+const loadPercent = percent => `${quantityFormat.format(Math.floor(percent * 10) / 10)}%`;
+
 function mapCell(cell) {
   const selected = state.selectedCell === cell.address;
   const occupied = cell.items.length > 0;
-  const label = `${cell.address} · ${occupied ? 'Занята' : 'Свободна'}`;
-  const classes = ['cell', occupied ? 'cell-occupied' : 'cell-free'];
+  const { percent, band, overflow } = cellLoad(cell);
+  const loadLabel = percent === null ? 'Загрузка недоступна' : `Загрузка ${loadPercent(percent)}`;
+  const label = `${cell.address} · ${occupied ? 'Занята' : 'Свободна'} · ${loadLabel}${overflow ? ' · Превышение вместимости' : ''}`;
+  const classes = ['cell', occupied ? 'cell-occupied' : 'cell-free', `load-${band}`];
   if (selected) classes.push('cell-selected');
   if (state.query && matchingItems(cell).length) classes.push('cell-match');
   return `<button type="button" class="${classes.join(' ')}" data-address="${escape(cell.address)}"
-    aria-pressed="${selected}" aria-label="${escape(label)}" title="${escape(label)}">${escape(cell.rack)}</button>`;
+    aria-pressed="${selected}" aria-label="${escape(label)}" title="${escape(label)}">${escape(cell.rack)}
+    ${percent !== null || overflow ? `<progress class="cell-load" aria-hidden="true" max="100" value="${overflow ? 100 : percent}"></progress>` : ''}</button>`;
 }
 
 function renderAisle(cells, aisle) {
@@ -205,33 +225,41 @@ function renderAisle(cells, aisle) {
 
 function renderMap(entry = state.screens.map) {
   const el = $('#zones');
+  el.classList.toggle('heatmap', state.showHeatmap);
+  const projected = state.showForecast ? entry.forecast : null;
+  const forecastStatus = $('#map-forecast-status');
+  forecastStatus.textContent = !state.showForecast || projected ? '' : entry.loading ? 'Рассчитываем прогноз…'
+    : entry.data ? 'Прогноз недоступен. Показаны фактические данные.' : '';
+  forecastStatus.hidden = !forecastStatus.textContent;
   if (!entry.data) { el.innerHTML = entry.loading ? loading : ''; $('#search-results').innerHTML = ''; renderDetail(); return; }
   const focused = document.activeElement?.closest('#zones [data-address], #search-results [data-address]');
   const focusContainer = focused?.closest('#zones, #search-results');
-  const cells = [...entry.data].sort(cellOrder);
+  const cells = [...(projected ?? entry.data)].sort(cellOrder);
   renderSearch(cells);
   el.innerHTML = cells.length ? [...Map.groupBy(cells, cell => cell.zone)].map(([zone, inZone]) => `
     <div class="zone-block"><div class="zone-title">Зона ${escape(zone)}</div>
     ${[...Map.groupBy(inZone, cell => cell.aisle)].map(([aisle, group]) => renderAisle(group, aisle)).join('')}</div>`).join('')
     : empty('Ячеек пока нет.');
-  renderDetail();
+  renderDetail(projected?.find(cell => cell.address === state.selectedCell), Boolean(projected));
   if (focusContainer) {
     focusContainer.querySelector(`[data-address="${CSS.escape(focused.dataset.address)}"]`)?.focus({ preventScroll: true });
   }
 }
 
-function renderDetail() {
+function renderDetail(projectedCell, isForecast = false) {
   const el = $('#cell-detail');
-  const cell = cellAt(state.selectedCell);
+  const actual = cellAt(state.selectedCell);
+  const cell = projectedCell ?? actual;
   if (!cell) { el.innerHTML = '<div class="detail-panel"><div class="detail-empty">Выберите ячейку на карте</div></div>'; return; }
-  const detail = state.cellDetail;
+  const detail = isForecast ? null : state.cellDetail;
   const items = detail?.items ?? cell.items;
   const status = items.length ? '<span class="badge badge-open">Занята</span>' : '<span class="badge badge-done">Свободна</span>';
-  const capacity = cell.capacityUnits;
-  const used = items.reduce((total, item) => total + Number(item.qty), 0);
-  const space = Number.isFinite(capacity) && capacity >= 0
+  const { capacity, used, percent, overflow } = cellLoad(cell, items);
+  const space = capacity !== null
     ? `${quantityFormat.format(Math.max(0, capacity - used))} из ${quantityFormat.format(capacity)} уч. ед.`
     : 'Вместимость недоступна';
+  const usage = capacity === null ? `${quantityFormat.format(used)} уч. ед.`
+    : `${quantityFormat.format(used)} из ${quantityFormat.format(capacity)}${percent === null ? '' : ` · ${loadPercent(percent)}`}`;
   const content = items.length ? items.map(item => {
     const product = productOf(item);
     return `<div class="detail-item"><div class="detail-item-name">${escape(product.name)} <span class="product-code">${escape(product.id)}</span></div>
@@ -240,8 +268,12 @@ function renderDetail() {
   el.innerHTML = `<div class="detail-panel"><div class="detail-header">
     <div class="detail-cell-addr">${escape(cell.address)}</div>
     <div class="detail-cell-meta">Зона ${escape(cell.zone)} · Проход ${escape(cell.aisle)} · Стеллаж ${escape(cell.rack)} · Уровень ${escape(cell.level)}</div>
-    ${status}<div class="detail-capacity"><span>Свободное место</span><strong>${space}</strong></div>
-    </div><div class="detail-section-title">Содержимое</div>
+    ${status}<div class="detail-capacity"><span>${isForecast ? 'Занято по прогнозу' : 'Занято'}</span><strong>${usage}</strong></div>
+    <div class="detail-capacity"><span>Свободное место</span><strong>${space}</strong></div>
+    ${isForecast ? `<div class="detail-load-note">Фактически занято: ${quantityFormat.format(cellLoad(actual).used)} уч. ед.</div>` : ''}
+    ${overflow ? '<div class="form-error show" role="alert">Превышение вместимости</div>' : ''}
+    ${cell.stockShortage ? '<div class="form-error show" role="alert">План расхода превышает остаток товара.</div>' : ''}
+    </div><div class="detail-section-title">${isForecast ? 'Ожидаемое содержимое' : 'Содержимое'}</div>
     ${detail?.loading ? '<div role="status">Обновляем остатки…</div>' : ''}
     ${detail?.error ? `<div class="form-error show" role="alert">${escape(detail.error)} Показаны данные карты.</div>` : ''}
     ${content}<button class="btn btn-primary" id="detail-create-task">Создать задание из ячейки</button></div>`;
@@ -249,11 +281,12 @@ function renderDetail() {
 
 async function selectCell(address) {
   state.selectedCell = address;
-  const detail = { loading: state.mode === 'live' };
+  const fetchDetails = state.mode === 'live' && !state.showForecast;
+  const detail = { loading: fetchDetails };
   state.cellDetail = detail;
   renderMap();
   $(`#zones [data-address="${CSS.escape(address)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  if (state.mode !== 'live') return;
+  if (!fetchDetails) return;
   try {
     const items = await backend().cellStock(address);
     if (state.cellDetail !== detail) return;
@@ -658,6 +691,19 @@ async function init() {
   }
   $('#map-search').addEventListener('input', event => {
     state.query = searchText(event.target.value);
+    renderMap();
+  });
+  $$('[data-map-forecast]').forEach(button => button.addEventListener('click', () => {
+    const showForecast = button.dataset.mapForecast === 'true';
+    if (showForecast === state.showForecast) return;
+    state.showForecast = showForecast;
+    state.cellDetail = null;
+    $$('[data-map-forecast]').forEach(option => option.setAttribute('aria-pressed', option === button));
+    void load('map', { force: true });
+  }));
+  $('#map-heatmap').addEventListener('click', event => {
+    state.showHeatmap = !state.showHeatmap;
+    event.currentTarget.setAttribute('aria-pressed', state.showHeatmap);
     renderMap();
   });
   $('#create-task').addEventListener('click', () => void openTask());
